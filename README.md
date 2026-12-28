@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/joshricker/cDuck/releases/latest"><img src="docs/images/windows.svg" alt="Download for Windows x64"></a>
-  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.7.5"></a>
+  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.7.6"></a>
   <a href="LICENSE"><img src="docs/images/license.svg" alt="GNU GPL v3 only"></a>
 </p>
 
@@ -71,6 +71,6 @@ showed. Leave out usernames, device IDs and private conversations.
 
 ## License
 
-Copyright © 2026 codec. cDuck is written in Rust and distributed under the
+Copyright © 2026 Codec. cDuck is written in Rust and distributed under the
 [GNU GPL v3 only](LICENSE) with a [section 7 permission for WebView2](WEBVIEW2-EXCEPTION.txt).
 It comes without warranty. Third-party components retain their own licenses.

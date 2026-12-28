@@ -1,5 +1,11 @@
 # cDuck changelog
 
+## 0.7.6
+
+- Capitalized **Codec** in Settings, command-line help, Windows file
+  properties, documentation and copyright notices. Audio behavior and
+  saved profiles are unchanged.
+
 ## 0.7.5
 
 This release updates the distribution and documentation. Ducking behavior

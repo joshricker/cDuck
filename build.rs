@@ -9,7 +9,7 @@ fn main() {
             .set("ProductName", "cDuck")
             .set("FileDescription", "cDuck · Automatic audio ducking")
             .set("OriginalFilename", "cDuck.exe")
-            .set("CompanyName", "codec")
+            .set("CompanyName", "Codec")
             .compile()
             .expect("Windows SDK is needed for the cDuck icon");
     }

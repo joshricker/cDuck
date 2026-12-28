@@ -1,6 +1,6 @@
 cDuck WebView2 additional permission under GNU GPL version 3, section 7
 
-Copyright (C) 2026 codec
+Copyright (C) 2026 Codec
 
 For the cDuck material to which the copyright holder applies this
 permission, you may link or combine cDuck, including modified versions,

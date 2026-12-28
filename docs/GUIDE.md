@@ -250,7 +250,7 @@ and `COPYRIGHT-library.html` for the Rust standard library.
 
 ## License
 
-Copyright © 2026 codec
+Copyright © 2026 Codec
 
 You may use, modify and redistribute cDuck under the GNU General Public
 License, version 3 only (`GPL-3.0-only`). cDuck comes without warranty.

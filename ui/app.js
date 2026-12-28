@@ -764,7 +764,7 @@ function preferences({enabled, moved, temporary, error}) {
     option('closeToTray', 'Close to system tray', 'Keep cDuck running when the window closes.'),
     option('minimizeToTray', 'Minimize to system tray'),
     option('hotkey', 'Toggle ducking shortcut', 'Ctrl + Shift + D turns ducking on or off. Set a push-to-talk key under Triggers.'),
-    help('© 2026 codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
+    help('© 2026 Codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
       + 'There is no warranty. See LICENSE and WEBVIEW2-EXCEPTION.txt for the terms.')
   ], [
     button('Quit cDuck', () => send('quit'), 'danger'),
