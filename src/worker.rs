@@ -1,6 +1,7 @@
 //! Bridge between the desktop and Core Audio. All COM objects are created,
 //! polled and released on one thread, independently of the window event loop.
 use crate::{
+    app_audio,
     audio::Monitor,
     config::{self, DEFAULT_INPUT, Settings},
     engine::Controller,
@@ -274,7 +275,7 @@ fn listen(
     control.reset(&monitor);
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Source {
     id: String,
@@ -287,9 +288,25 @@ struct Source {
     muted: bool,
     input_status: Option<&'static str>,
     input_error: Option<String>,
+    app_status: Option<&'static str>,
+    app_error: Option<String>,
 }
 
 impl Source {
+    fn add_app_status(&mut self, status: app_audio::Status) {
+        // Use all working processes, but keep a visible warning for any
+        // failed one. Session discovery order must not change the result.
+        if self.app_status.is_none()
+            || status == app_audio::Status::Live
+            || (self.app_status != Some("live") && matches!(status, app_audio::Status::Error(_)))
+        {
+            self.app_status = Some(status.name());
+        }
+        if self.app_error.is_none() {
+            self.app_error = status.error();
+        }
+    }
+
     fn add(&mut self, peak: Option<f32>, volume: Option<f32>, active: bool) {
         self.count += 1;
         if let Some(peak) = peak {
@@ -324,14 +341,14 @@ fn sources(monitor: &Monitor) -> Vec<Source> {
                 } else {
                     "app"
                 },
-                count: 0,
-                active: false,
-                peak_db: None,
-                volume: None,
                 muted,
                 input_status,
                 input_error: error.map(str::to_owned),
+                ..Source::default()
             });
+            if let Some(status) = meter.app_status {
+                source.add_app_status(status);
+            }
             source.add(meter.peak, meter.volume(), meter.active());
         };
         add(&meter.id);
@@ -392,13 +409,7 @@ mod tests {
             id: "app:discord.exe".into(),
             name: "Discord.exe".into(),
             kind: "app",
-            count: 0,
-            active: false,
-            peak_db: None,
-            volume: None,
-            muted: false,
-            input_status: None,
-            input_error: None,
+            ..Source::default()
         };
         source.add(None, None, false);
         assert_eq!(source.peak_db, None);
@@ -410,6 +421,21 @@ mod tests {
         assert_eq!(json["count"], 4);
         assert_eq!(json["peakDb"], -20.0);
         assert_eq!(json["volume"], 75.0);
+    }
+
+    #[test]
+    fn one_failed_discord_process_does_not_hide_another_live_one() {
+        use app_audio::Status::{Error, Live, Starting};
+        let failed = Error(windows::Win32::Foundation::E_FAIL);
+        for states in [[failed, Live, Starting], [Live, Starting, failed]] {
+            let mut source = Source::default();
+            for state in states {
+                source.add_app_status(state);
+            }
+            let frame = serde_json::to_value(source).unwrap();
+            assert_eq!(frame["appStatus"], "live");
+            assert!(frame["appError"].as_str().unwrap().contains("0x80004005"));
+        }
     }
 
     #[test]

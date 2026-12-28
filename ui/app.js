@@ -6,7 +6,8 @@ const $ = id => document.getElementById(id);
 const defaultMic = { id: 'input:default', name: 'Default communications mic' };
 const discord = { id: 'app:discord.exe', name: 'Discord.exe' };
 const trigger = ({id, name}) => ({
-  id, name, enabled: true, directInput: false, thresholdDb: -38, smoothingMs: 30, gainDb: 0, reduction: null
+  id, name, enabled: true, directInput: false, isolateApp: false,
+  thresholdDb: -38, smoothingMs: 30, gainDb: 0, reduction: null
 });
 const target = ({id, name}) => ({ id, name, enabled: true, min: 0, max: 100, thresholdDb: -80 });
 const blankProfile = name => ({
@@ -193,11 +194,13 @@ function triggerRow(t) {
   threshold.append(output);
   label.append(reading, threshold);
   box.append(row, bar, label);
-  const warning = t.id.startsWith('input:') ? element('small', 'mic-warning') : null;
+  const stateFor = t.id.startsWith('input:') ? micState
+    : t.id.startsWith('app:') && t.isolateApp ? isolatedAppState : null;
+  const warning = stateFor && element('small', 'trigger-warning');
   if (warning) box.append(warning);
   box.classList.toggle('off', !t.enabled);
   $('triggerList').append(box);
-  return {box, bar, level, sub, warning, item: t};
+  return {box, bar, level, sub, stateFor, warning, item: t};
 }
 
 function upsertTarget(item) {
@@ -274,11 +277,26 @@ function micState(item, src, warning) {
   }
 }
 
+function isolatedAppState(item, src, warning) {
+  const paused = !item.enabled || !frame.enabled;
+  const failed = src?.appStatus === 'error';
+  // Some app processes can still provide levels when another one fails.
+  const error = src?.appError || (failed ? 'Cannot isolate this app. Check Windows compatibility.' : '');
+  warning.hidden = paused || !error;
+  if (warning.textContent !== error) warning.textContent = error;
+  if (paused) {
+    return {text: item.enabled ? 'Paused' : 'Off', title: 'Audio isolation needs both Ducking and this trigger on.'};
+  }
+  if (!src) return {text: 'Offline', title: 'Waiting for the app to open an audio session.'};
+  if (failed) return {text: 'Cannot read', title: error};
+  if (src.appStatus !== 'live') return {text: 'Starting…', title: 'Waiting for isolated app audio.'};
+}
+
 function updateMeters(rows, isTrigger) {
-  for (const {box, sub, bar, level, item, warning} of rows) {
+  for (const {box, sub, bar, level, item, stateFor, warning} of rows) {
     const src = sources.get(item.id);
     const present = src && src.count > 0;
-    const state = warning && micState(item, present ? src : null, warning);
+    const state = stateFor?.(item, present ? src : null, warning);
     const db = state ? null : src?.peakDb;
     const loud = Number.isFinite(db) && db > -80;
     const adjusted = loud ? db + (item.gainDb ?? 0) : -80;
@@ -293,6 +311,7 @@ function updateMeters(rows, isTrigger) {
       box.classList.toggle('firing', active);
       if (active) note = item.id === defaultMic.id ? 'Triggered · ' + status : 'Triggered';
       if (src?.inputStatus === 'live' && frame.enabled) note = 'Direct · ' + note;
+      if (item.isolateApp && !state && src?.appStatus === 'live') note = 'Isolated · ' + note;
       if (item.reduction !== null) note += ' · ' + item.reduction + '% reduction';
       const reading = !present ? 'Offline' : db == null ? 'N/A' : loud ? Math.round(adjusted) + ' dB' : 'Silent';
       level.textContent = state?.text ?? reading;
@@ -562,8 +581,14 @@ function editTrigger(item) {
   const reduction = slider(override, 'reduction', 'Reduction', 0, 100, '%');
   const input = reduction.querySelector('input');
   input.disabled = t.reduction === null;
+  const options = mic ? micSettings(t, p) : [];
+  if (t.id.startsWith('app:')) {
+    options.push(setting('Isolate app audio', !!t.isolateApp, on => { t.isolateApp = on; },
+      'Try this if game sounds move your chat meter. cDuck measures playback from this app and its child processes '
+      + 'locally, then discards the audio. Requires Windows 11 or a compatible build.'));
+  }
   dialog(mic ? 'Microphone trigger' : 'Trigger · ' + appName(t), [
-    ...(mic ? micSettings(t, p) : []),
+    ...options,
     slider(t, 'thresholdDb', 'Threshold', -80, 0, ' dB'),
     slider(t, 'gainDb', 'Detection gain', -20, 20, ' dB'),
     slider(t, 'smoothingMs', 'Smoothing', 0, 500, ' ms'),

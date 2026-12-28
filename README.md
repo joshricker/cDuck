@@ -1,6 +1,6 @@
 # cDuck
 
-**cDuck v0.7.2** lowers games and music while you hold a push-to-talk key or
+**cDuck v0.7.3** lowers games and music while you hold a push-to-talk key or
 when your microphone or voice chat gets loud. It returns each app to its
 previous volume when the conversation stops. By default it reads Windows
 peak meters without opening the mic. Any sound above the threshold
@@ -29,6 +29,38 @@ until you resume or quit cDuck. Closing the window sends
 cDuck to the tray by default. Click its tray icon or open the executable again
 to bring it back. Choose **Quit cDuck** in Settings or the tray menu to exit.
 Open Settings to change the toggle shortcut preference and window behavior.
+
+## If game sounds move the Discord meter
+
+When a game appears in **Targets** but **Discord** stays triggered during
+a quiet call, try **Isolate app audio**. This changes how cDuck measures the
+trigger. Your game's volume controls and your mic settings stay the same.
+
+1. Under **Triggers**, click the sliders beside **Discord**, turn on
+   **Isolate app audio**, and click **Save**. Look for **Isolated** under
+   Discord's name.
+2. Play the game with everyone quiet. Keep your mic below its threshold or
+   temporarily switch off the mic trigger. The Discord level should stay
+   quiet and the game should return to its usual volume after the fade.
+3. Have someone speak. Check that Discord triggers ducking, the game gets
+   quieter, and Discord stays at its original volume. Leave and rejoin the
+   call to check that the meter reconnects.
+
+This option uses [Windows process loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/)
+on Windows 11 or another supported Windows build (20348 or later). It
+measures playback from the selected app's audio processes and their child
+processes. It discards the audio locally without storing or transmitting
+it. The option is off by default and saved per trigger. Pausing ducking or
+disabling or removing the trigger closes its streams. The read-only
+`--once` and `--watch` commands continue to use ordinary Windows meters.
+
+Isolation still responds to audio Discord plays itself, including
+notifications and streams. It cannot separate sounds already mixed into the
+same playback. If **Cannot read** appears, cDuck retries without using the
+normal meter for that process. You can turn isolation off to switch back.
+To check whether the overlay contributes, try [disabling Discord's overlay
+for the affected game](https://support.discord.com/hc/en-us/articles/217659737-Game-Overlay-101)
+and repeat the quiet-call test.
 
 ## If the microphone stays silent
 
@@ -228,8 +260,10 @@ headset and games, run the release executable on the PC where you use them.
 | `src/worker.rs` | Runs the audio engine independently of the window. |
 | `ui/` | Contains the interface, styles and duck artwork. |
 | `src/audio.rs` | Finds devices and app sessions and reads Windows peak meters. |
+| `src/app_audio.rs` | Isolates playback for selected trigger processes. |
+| `src/capture.rs` | Reads and releases Windows audio packets for both optional meter modes. |
 | `src/mic.rs` | Opens selected microphones for optional direct metering. |
-| `src/pcm.rs` | Measures the loudest sample across microphone channels. |
+| `src/pcm.rs` | Measures the loudest sample across audio channels. |
 | `src/config.rs` | Saves and checks settings and profiles. |
 | `src/trigger.rs` | Matches sessions to triggers and checks their levels. |
 | `src/engine.rs` | Applies target rules, hold time and fade curves. |
@@ -242,7 +276,8 @@ headset and games, run the release executable on the PC where you use them.
 Run `cargo test --locked`, `cargo fmt --check` and
 `cargo clippy --locked --all-targets -- -D warnings` for the automated checks.
 With cDuck closed and a Windows playback device available, run
-`cargo test --locked -- --ignored --test-threads=1` for the live mixer tests.
+`cargo test --locked -- --ignored --test-threads=1` for the live Windows tests.
 They use private, silent sessions, simulated push-to-talk input and a test
-process that reconnects and restarts. Check the actual key binding and
-microphone separately in a Discord call.
+process that reconnects and restarts. The isolation tests use only the
+silent test executable and require process loopback support. Check actual
+speech, game playback, the key binding and microphone in a Discord call.

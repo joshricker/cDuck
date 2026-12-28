@@ -1,8 +1,8 @@
 //! Windows Core Audio discovery is slower than polling existing meters.
 //! Rebuild the list periodically and reuse the handles between scans.
 
-use crate::{config::Profile, mic};
-use std::path::Path;
+use crate::{app_audio, capture::Reading, config::Profile, mic};
+use std::{collections::HashMap, path::Path};
 use windows::Win32::{
     Devices::FunctionDiscovery::PKEY_Device_FriendlyName,
     Foundation::{HANDLE, S_OK, STILL_ACTIVE},
@@ -30,6 +30,7 @@ pub struct Monitor {
     pub playback: Vec<Output>,
     pub inputs: Vec<Meter>,
     pub warnings: Vec<String>,
+    isolated: HashMap<u32, app_audio::Meter>,
 }
 
 pub struct Output {
@@ -50,6 +51,7 @@ pub struct Meter {
     app_volume: Option<ISimpleAudioVolume>,
     pid: Option<u32>,
     owner: Option<Owned<HANDLE>>,
+    pub app_status: Option<app_audio::Status>,
 }
 
 impl Meter {
@@ -67,6 +69,7 @@ impl Meter {
             session: None,
             pid: None,
             owner: None,
+            app_status: None,
         }
     }
 
@@ -85,6 +88,13 @@ impl Meter {
             Ok(state) if state == AudioSessionStateExpired => "expired",
             Ok(_) => "idle",
             Err(_) => "unavailable",
+        };
+        let status = match self.app_status {
+            Some(meter) => format!(
+                "{status} · isolated {}",
+                meter.error().unwrap_or_else(|| meter.name().into())
+            ),
+            None => status.into(),
         };
         match self.pid {
             Some(pid) => format!("{} [{status}] (PID {pid})", self.name),
@@ -114,18 +124,28 @@ impl Meter {
             self.interface
                 .as_ref()
                 .and_then(|meter| unsafe { meter.GetPeakValue() }.ok())
-                .map(mic::Reading::single)
+                .map(Reading::single)
         };
         self.record(level);
     }
 
-    fn record(&mut self, level: Option<mic::Reading>) {
+    fn record(&mut self, level: Option<Reading>) {
         self.latest = window_peak(None, level.as_ref().map(|r| r.latest));
         self.peak = if self.direct.is_some() && self.latest.is_none() {
             None
         } else {
             window_peak(self.peak, level.map(|r| r.peak))
         };
+    }
+
+    fn isolated_reading(&mut self, status: app_audio::Status, reading: Option<Reading>) {
+        // Never carry a peak from the Windows session meter into the new
+        // display window or fall back to it while isolation starts or fails.
+        if self.app_status != Some(status) || reading.is_none() {
+            self.peak = None;
+        }
+        self.app_status = Some(status);
+        self.record(reading);
     }
 
     pub fn volume(&self) -> Option<f32> {
@@ -183,6 +203,24 @@ impl Monitor {
     pub fn rescan(&mut self) -> Result<()> {
         // Release old sessions first so closed apps don't stay alive in our list.
         self.generation = self.generation.wrapping_add(1);
+        // Check the original process handle before releasing it. A restarted
+        // executable could receive the same PID and needs a fresh stream.
+        for meter in self
+            .playback
+            .iter()
+            .filter_map(|d| d.sessions.as_ref().ok())
+            .flatten()
+        {
+            if let Some(pid) = meter.pid
+                && self.isolated.contains_key(&pid)
+                && meter
+                    .owner
+                    .as_ref()
+                    .is_none_or(|owner| process_exited(**owner))
+            {
+                self.isolated.remove(&pid);
+            }
+        }
         self.playback.clear();
         self.default_input.clear();
         let mut previous = std::mem::take(&mut self.inputs);
@@ -259,14 +297,39 @@ impl Monitor {
     }
 
     pub fn sample(&mut self, profile: &Profile, enabled: bool) {
+        for app in self.isolated.values_mut() {
+            app.cached = None;
+        }
         for meter in self
             .playback
             .iter_mut()
             .filter_map(|d| d.sessions.as_mut().ok())
             .flatten()
         {
-            meter.sample(false);
+            if app_audio::requested(profile, enabled, &meter.id) {
+                if let Some(pid) = meter.pid.filter(|&pid| pid != 0)
+                    && let Some(owner) = &meter.owner
+                    && !process_exited(**owner)
+                {
+                    let app = self
+                        .isolated
+                        .entry(pid)
+                        .or_insert_with(|| app_audio::Meter::new(pid));
+                    let (status, reading) = app.sample(pid);
+                    meter.isolated_reading(status, reading);
+                } else {
+                    meter.isolated_reading(app_audio::Status::Starting, None);
+                }
+            } else {
+                if meter.app_status.take().is_some() {
+                    meter.peak = None;
+                }
+                meter.sample(false);
+            }
         }
+        // Pause, trigger removal, process exit, and profile changes release
+        // the corresponding streams on this same worker thread.
+        self.isolated.retain(|_, app| app.cached.is_some());
         for input in &mut self.inputs {
             input.sample(mic::requested(
                 profile,
@@ -360,6 +423,7 @@ fn session_meter(control: IAudioSessionControl) -> Result<Option<Meter>> {
         name,
         pid,
         owner,
+        app_status: None,
         peak: None,
         latest: None,
         input_device: None,
@@ -417,7 +481,7 @@ mod tests {
         let mut monitor = Monitor::default();
         let mut input = Meter::new("Mic".into(), Err(windows::Win32::Foundation::E_FAIL.into()));
         for level in [Some(0.8), None, Some(0.3)] {
-            input.record(level.map(mic::Reading::single));
+            input.record(level.map(Reading::single));
         }
         assert_eq!(input.peak, Some(0.8));
         monitor.inputs.push(input);
@@ -453,7 +517,7 @@ mod tests {
         let now = Instant::now();
         for tick in 0..30 {
             let packet = if tick < 8 { [0, 0, 0, 64] } else { [0; 4] };
-            monitor.inputs[0].record(format.peak(&packet).map(mic::Reading::single));
+            monitor.inputs[0].record(format.peak(&packet).map(Reading::single));
             detector.tick(
                 settings.profile(),
                 &monitor,
@@ -470,6 +534,92 @@ mod tests {
         }
         assert_eq!(monitor.inputs[0].peak, Some(0.0));
         assert!(detector.firing.is_empty());
+    }
+
+    #[test]
+    fn a_mirrored_game_peak_cannot_hold_an_isolated_discord_trigger_open() {
+        use crate::{app_audio::Status, config::Settings, trigger::Detector};
+        use std::time::{Duration, Instant};
+        use windows::Win32::Foundation::E_FAIL;
+
+        let mut settings = Settings::default();
+        let profile = &mut settings.profiles[0];
+        profile.triggers[0].isolate_app = true;
+        let mut detector = Detector::default();
+        let mut monitor = Monitor::default();
+        let mut sessions = Vec::new();
+        for name in ["discord.exe", "discord.exe", "noita.exe", "noita.exe"] {
+            let mut meter = Meter::new(name.into(), Err(E_FAIL.into()));
+            meter.id = format!("app:{name}");
+            // Both Discord's ordinary meter and the game report audio.
+            meter.record(Some(Reading::single(0.126)));
+            sessions.push(meter);
+        }
+        monitor.playback.push(Output {
+            name: "Headphones".into(),
+            sessions: Ok(sessions),
+        });
+        let start = Instant::now();
+        for n in 0..60 {
+            let sessions = monitor.playback[0].sessions.as_mut().unwrap();
+            let speaking = (20..30).contains(&n);
+            // The chat is quieter than the game and uses one stereo channel.
+            let frame = [0.0f32, if speaking { 0.04 } else { 0.0 }].map(f32::to_le_bytes);
+            let signal = crate::pcm::Format::STEREO_F32
+                .peak(frame.as_flattened())
+                .unwrap();
+            sessions[0].isolated_reading(Status::Live, Some(Reading::single(signal)));
+            sessions[1].isolated_reading(Status::Error(E_FAIL), None);
+            if n == 0 {
+                assert_eq!(sessions[0].peak, Some(0.0));
+                assert_eq!(sessions[1].peak, None);
+            }
+            assert_eq!(sessions[2].latest, Some(0.126));
+            detector.tick(profile, &monitor, start + Duration::from_millis(n * 10));
+            if !(20..50).contains(&n) {
+                assert!(detector.firing.is_empty());
+            }
+            if n == 29 {
+                assert_eq!(detector.firing, ["app:discord.exe"]);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "monitors only the silent test executable using Windows process loopback"]
+    fn isolated_process_is_shared_across_sessions_and_released_on_pause() {
+        use crate::config::Settings;
+        use windows::Win32::Foundation::E_FAIL;
+        windows::core::init_mta().unwrap();
+        let mut settings = Settings::default();
+        let profile = &mut settings.profiles[0];
+        let pid = std::process::id();
+        let fake = || {
+            let (name, owner) = process_info(pid).unwrap();
+            let mut meter = Meter::new(name.clone(), Err(E_FAIL.into()));
+            meter.id = format!("app:{}", name.to_lowercase());
+            meter.owner = Some(owner);
+            meter.pid = Some(pid);
+            meter
+        };
+        profile.triggers[0].id = fake().id;
+        profile.triggers[0].isolate_app = true;
+        let mut monitor = Monitor::default();
+        monitor.playback.push(Output {
+            name: "Test".into(),
+            sessions: Ok(vec![fake(), fake()]),
+        });
+        for enabled in [false, true, false, true] {
+            monitor.sample(profile, enabled);
+            assert_eq!(monitor.isolated.len(), usize::from(enabled));
+        }
+        monitor.playback[0].sessions = Ok(vec![fake()]);
+        monitor.sample(profile, true);
+        assert_eq!(monitor.isolated.len(), 1);
+        profile.triggers.clear();
+        monitor.sample(profile, true);
+        assert!(monitor.isolated.is_empty());
+        assert!(monitor.sources().all(|m| m.app_status.is_none()));
     }
 
     #[test]

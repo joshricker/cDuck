@@ -2,6 +2,7 @@
 //! interface. Only a peak is retained after returning each packet to Windows.
 
 use crate::{
+    capture::{Reading, Stream},
     config::{DEFAULT_INPUT, Profile},
     pcm::Format,
 };
@@ -9,9 +10,9 @@ use std::time::{Duration, Instant};
 use windows::Win32::{
     Foundation::E_ACCESSDENIED,
     Media::Audio::{
-        AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_E_DEVICE_INVALIDATED,
-        AUDCLNT_E_SERVICE_NOT_RUNNING, AUDCLNT_E_UNSUPPORTED_FORMAT, AUDCLNT_SHAREMODE_SHARED,
-        IAudioCaptureClient, IAudioClient, IMMDevice, WAVEFORMATEX,
+        AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_E_SERVICE_NOT_RUNNING,
+        AUDCLNT_E_UNSUPPORTED_FORMAT, AUDCLNT_SHAREMODE_SHARED, IAudioClient, IMMDevice,
+        WAVEFORMATEX,
     },
     System::Com::{CLSCTX_ALL, CoTaskMemFree},
 };
@@ -36,27 +37,6 @@ fn explain(error: windows::core::Error) -> String {
         _ => "Check the selected microphone and Windows microphone permissions.",
     };
     format!("{message} (0x{:08X})", error.code().0 as u32)
-}
-
-// A delayed poll can drain several packets. Preserve the loudest for the
-// display, but never confirm a trigger on an old click followed by silence.
-pub struct Reading {
-    pub latest: f32,
-    pub peak: f32,
-}
-
-impl Reading {
-    pub fn single(value: f32) -> Self {
-        Self {
-            latest: value,
-            peak: value,
-        }
-    }
-
-    fn push(&mut self, value: f32) {
-        self.latest = value;
-        self.peak = self.peak.max(value);
-    }
 }
 
 // A poll can fall between two audio packets. Bridge that short gap without
@@ -93,7 +73,7 @@ pub struct Input {
 impl Input {
     pub fn open(device: &IMMDevice) -> Self {
         Self {
-            stream: Stream::open(device),
+            stream: Stream::open_mic(device),
             level: Level {
                 last_packet: Instant::now(),
                 value: None,
@@ -114,7 +94,7 @@ impl Input {
             *self = Self::open(device);
         }
         let stream = self.stream.as_ref().ok()?;
-        match stream.read().and_then(|batch| {
+        match stream.read().map_err(explain).and_then(|batch| {
             let latest = batch.as_ref().map(|r| r.latest);
             let level = self.level.observe(latest, Instant::now())?;
             Ok(batch.or_else(|| level.map(Reading::single)))
@@ -129,14 +109,8 @@ impl Input {
     }
 }
 
-struct Stream {
-    capture: IAudioCaptureClient,
-    client: IAudioClient,
-    format: Format,
-}
-
 impl Stream {
-    fn open(device: &IMMDevice) -> Result<Self, String> {
+    fn open_mic(device: &IMMDevice) -> Result<Self, String> {
         // SAFETY: This is an enumerated capture endpoint on the COM worker.
         // GetMixFormat returns a task-allocated WAVEFORMATEX and cbSize extra
         // bytes. Initialize uses that exact format before freeing it.
@@ -158,61 +132,8 @@ impl Stream {
                     Ok(format)
                 });
             CoTaskMemFree(Some(raw.cast()));
-            let format = initialized?;
-            let capture = client.GetService().map_err(explain)?;
-            client.Start().map_err(explain)?;
-            Ok(Self {
-                capture,
-                client,
-                format,
-            })
+            Stream::start(client, initialized?).map_err(explain)
         }
-    }
-
-    fn read(&self) -> Result<Option<Reading>, String> {
-        let mut batch = None;
-        // Bound the work even if a driver keeps delivering more packets.
-        for _ in 0..32 {
-            let mut data = std::ptr::null_mut();
-            let (mut frames, mut flags) = (0, 0);
-            // SAFETY: One reader on this thread. Borrow only the frames Windows
-            // supplies, never dereference a silent packet, release every nonempty
-            // buffer on this thread before propagating a decoding error.
-            unsafe {
-                if self.capture.GetNextPacketSize().map_err(explain)? == 0 {
-                    break;
-                }
-                self.capture
-                    .GetBuffer(&mut data, &mut frames, &mut flags, None, None)
-                    .map_err(explain)?;
-                if frames == 0 {
-                    break;
-                }
-                let len = (frames as usize).checked_mul(self.format.block_align());
-                let value = if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
-                    Some(0.0)
-                } else if let Some(len) =
-                    len.filter(|&len| len <= isize::MAX as usize && !data.is_null())
-                {
-                    self.format.peak(std::slice::from_raw_parts(data, len))
-                } else {
-                    None
-                };
-                self.capture.ReleaseBuffer(frames).map_err(explain)?;
-                let value = value.ok_or("Windows returned invalid microphone samples.")?;
-                batch
-                    .get_or_insert_with(|| Reading::single(value))
-                    .push(value);
-            }
-        }
-        Ok(batch)
-    }
-}
-
-impl Drop for Stream {
-    fn drop(&mut self) {
-        // SAFETY: A Stream is constructed only after Start succeeds.
-        let _ = unsafe { self.client.Stop() };
     }
 }
 
@@ -220,15 +141,6 @@ impl Drop for Stream {
 mod tests {
     use super::*;
     use crate::config::Settings;
-
-    #[test]
-    fn a_click_in_a_backlog_is_visible_but_the_latest_packet_is_quiet() {
-        let mut batch = Reading::single(0.1);
-        batch.push(0.9);
-        batch.push(0.0);
-        assert_eq!(batch.peak, 0.9);
-        assert_eq!(batch.latest, 0.0);
-    }
 
     #[test]
     fn capture_requires_an_enabled_explicit_selection_and_tracks_default_changes() {

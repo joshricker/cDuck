@@ -21,6 +21,11 @@ pub struct Format {
 }
 
 impl Format {
+    pub const STEREO_F32: Self = Self {
+        sample: Sample::F32,
+        block_align: 8,
+    };
+
     pub fn parse(bytes: &[u8]) -> Result<Self, &'static str> {
         // WAVEFORMATEX is packed, so read its little-endian fields by offset.
         if bytes.len() < 18 {

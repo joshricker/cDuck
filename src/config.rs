@@ -66,6 +66,8 @@ pub struct Trigger {
     pub enabled: bool,
     #[serde(default)]
     pub direct_input: bool,
+    #[serde(default)]
+    pub isolate_app: bool,
     pub threshold_db: i32,
     pub gain_db: i32,
     pub smoothing_ms: u32,
@@ -90,6 +92,7 @@ impl Default for Settings {
             name: name.into(),
             enabled: true,
             direct_input: false,
+            isolate_app: false,
             threshold_db: -38,
             gain_db: 0,
             smoothing_ms: 30,
@@ -226,6 +229,21 @@ pub fn state_dir() -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_isolation_is_an_opt_in_saved_per_trigger() {
+        let mut saved = serde_json::to_value(Settings::default()).unwrap();
+        for t in saved["profiles"][0]["triggers"].as_array_mut().unwrap() {
+            t.as_object_mut().unwrap().remove("isolateApp");
+        }
+        let mut settings: Settings = serde_json::from_value(saved).unwrap();
+        assert!(!settings.profile().triggers[0].isolate_app);
+        settings.profiles[0].triggers[0].isolate_app = true;
+        let value = serde_json::to_value(&settings).unwrap();
+        assert_eq!(value["profiles"][0]["triggers"][0]["isolateApp"], true);
+        assert_eq!(value["profiles"][0]["triggers"][1]["isolateApp"], false);
+        assert_eq!(serde_json::from_value::<Settings>(value).unwrap(), settings);
+    }
 
     #[test]
     fn existing_mics_stay_passive_until_explicitly_enabled() {

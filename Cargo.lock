@@ -141,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "cduck"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "crossterm",
  "global-hotkey",
@@ -151,6 +151,7 @@ dependencies = [
  "tray-icon",
  "unicode-width",
  "windows 0.101.0",
+ "windows-core 0.101.0",
  "winresource",
  "wry",
 ]

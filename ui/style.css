@@ -139,7 +139,7 @@ button.add:not(:disabled):hover { background-color: #ffcc461c; border-color: #82
 .meter-caption output { color: var(--gold); font-weight: 600 }
 .meter-caption { margin: 0 3px; flex-wrap: wrap }
 .meter-caption > span { display: flex; align-items: baseline; gap: 6px }
-.mic-warning { margin: 8px 3px 0; color: #ffb7af; overflow-wrap: anywhere; user-select: text }
+.trigger-warning { margin: 8px 3px 0; color: #ffb7af; overflow-wrap: anywhere; user-select: text }
 .mode { display: flex; border-radius: 8px; background: #111317; border: 1px solid #2a2e34;
   padding: 3px; gap: 3px; flex: none }
 .mode button { flex: 1; min-height: 27px; background: transparent; color: var(--muted);
