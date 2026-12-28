@@ -1,5 +1,14 @@
 # cDuck changelog
 
+## 0.9.1 (unreleased)
+
+- Change the global ducking shortcut in **Settings**. The default stays
+  **Ctrl+Shift+D**. cDuck checks for conflicts with other applications
+  and push-to-talk keys across profiles before saving the new shortcut.
+- Hear one rising chirp when the shortcut turns ducking on and two lower
+  chirps when it turns ducking off. Preview both sounds or silence them
+  in **Settings**.
+
 ## 0.9.0 (unreleased)
 
 - Added app icons from local Windows executables, a light theme, a compact

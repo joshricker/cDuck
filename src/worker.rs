@@ -50,7 +50,14 @@ pub struct Worker {
 
 impl Worker {
     pub fn send(&mut self, message: &str) -> Result<(), String> {
-        let command: Command = serde_json::from_str(message).map_err(|e| e.to_string())?;
+        self.submit(serde_json::from_str(message).map_err(|e| e.to_string())?)
+    }
+
+    pub fn save(&mut self, settings: Settings) -> Result<(), String> {
+        self.submit(Command::Save { settings })
+    }
+
+    fn submit(&mut self, command: Command) -> Result<(), String> {
         if let Command::Save { settings } = &command {
             settings
                 .save(&self.dir)

@@ -257,7 +257,8 @@ window.cduckSetup = () => {
     dialog('Set your mix', [
       intro(2, 'How quiet should other apps get?'), all,
       slider(draft, 'reduction', 'Reduction', 0, 100, '%', show), example,
-      help('You can adjust the meters and preview your mix at any time. Press Ctrl + Shift + D to pause or resume ducking.')
+      help('You can adjust the meters and preview your mix at any time.' + (settings.hotkey
+        ? ' Press ' + shortcutName(settings.toggleKey || defaultToggleKey) + ' to pause or resume ducking.' : ''))
     ], [button('Back', first), action('Finish setup', finish)]);
   };
   const remember = () => send('save', {settings});

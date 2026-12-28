@@ -408,7 +408,7 @@ fn playback_sessions(device: &IMMDevice) -> Result<Vec<Meter>> {
         // Preserve every session, even when several share a Discord process ID.
         match unsafe { sessions.GetSession(index) }.and_then(session_meter) {
             Ok(Some(meter)) => meters.push(meter),
-            Ok(None) => (), // Expired while we were scanning.
+            Ok(None) => (), // Expired session or cDuck's own feedback.
             Err(error) => meters.push(Meter::new(
                 format!("Session unavailable: {error}"),
                 Err(error),
@@ -436,6 +436,10 @@ fn session_meter(control: IAudioSessionControl) -> Result<Option<Meter>> {
         )
     } else {
         let pid = unsafe { session.GetProcessId()? };
+        // Leave our own feedback out of both app triggers and mixer targets.
+        if pid == std::process::id() {
+            return Ok(None);
+        }
         let (executable, owner) = process_info(pid).unzip();
         let name = executable
             .as_ref()

@@ -3,18 +3,18 @@
 //! Desktop shell. The webview only renders state. Audio stays on the worker
 //! thread even while the window is hidden, resized, or waiting for user input.
 
+mod cue;
 mod indicator;
 use indicator::Indicator;
 
 use crate::{
     config::{self, Settings},
-    profile_io, report, startup, updates,
+    profile_io, report,
+    shortcut::Registered,
+    startup, updates,
     worker::{self, Worker},
 };
-use global_hotkey::{
-    GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
-    hotkey::{Code, HotKey, Modifiers},
-};
+use global_hotkey::GlobalHotKeyEvent;
 use serde_json::{Value, json};
 use std::{
     cell::Cell,
@@ -101,7 +101,7 @@ struct Tray {
     updates: MenuItem,
     quit: MenuItem,
     enabled: bool,
-    shortcut: Option<GlobalHotKeyManager>,
+    shortcut: Option<Registered>,
     shortcut_error: Option<String>,
 }
 
@@ -142,7 +142,7 @@ impl Tray {
         tray.sync_profiles(&worker.settings)?;
         tray.set_enabled(worker.enabled);
         tray.indicate(false);
-        tray.set_shortcut(worker.settings.hotkey);
+        tray.set_shortcut(&worker.settings, false);
         Ok(tray)
     }
 
@@ -198,21 +198,14 @@ impl Tray {
         self.indicator = Some(state);
     }
 
-    fn set_shortcut(&mut self, enabled: bool) {
+    fn set_shortcut(&mut self, settings: &Settings, capturing: bool) {
         self.shortcut_error = None;
-        if !enabled {
-            // The manager owns the hidden window that registered this hotkey.
+        if !settings.hotkey || capturing {
             self.shortcut = None;
         } else if self.shortcut.is_none() {
-            let key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyD);
-            match GlobalHotKeyManager::new().and_then(|manager| {
-                manager.register(key)?;
-                Ok(manager)
-            }) {
-                Ok(manager) => self.shortcut = Some(manager),
-                Err(error) => {
-                    self.shortcut_error = Some(format!("Ctrl+Shift+D is unavailable. {error}"))
-                }
+            match Registered::new(settings.toggle_key) {
+                Ok(key) => self.shortcut = Some(key),
+                Err(error) => self.shortcut_error = Some(error),
             }
         }
     }
@@ -295,8 +288,7 @@ impl Desktop {
                     .ok_or("Please choose a profile file.")?;
                 let next = profile_io::add(&self.worker.settings, profile)?;
                 let name = next.profiles.last().unwrap().name.clone();
-                self.worker
-                    .send(&json!({"type":"save","settings":next}).to_string())?;
+                self.worker.save(next)?;
                 self.sync_preferences();
                 self.settings();
                 Ok(json!({"added":name}))
@@ -357,11 +349,40 @@ impl Desktop {
             return;
         }
         self.capturing = active;
-        // Let the picker see Ctrl+Shift+D so it can explain the conflict
-        // without also switching the user's mixer on or off.
-        self.tray
-            .set_shortcut(self.worker.settings.hotkey && !active);
+        // Release the global binding while either shortcut picker has focus.
+        self.tray.set_shortcut(&self.worker.settings, active);
         self.send(&json!({"type":"capture", "active":active}).to_string());
+    }
+
+    fn save(&mut self, settings: Value, startup: Option<bool>) -> Result<(), String> {
+        self.capture(false);
+        // Reserve the new shortcut before changing anything on disk. If the
+        // combination is taken or the save fails, the old one stays active.
+        let next: Settings = serde_json::from_value(settings).map_err(|e| e.to_string())?;
+        let previous = &self.worker.settings;
+        let change = previous.hotkey != next.hotkey || previous.toggle_key != next.toggle_key;
+        let replacement = if change && next.hotkey {
+            Some(Registered::new(next.toggle_key)?)
+        } else {
+            None
+        };
+        self.worker.save(next)?;
+        if change {
+            self.tray.shortcut = replacement;
+            self.tray.shortcut_error = None;
+        }
+        self.error = None;
+        // Only an explicit change in preferences touches the Startup folder.
+        if let Some(enabled) = startup
+            && let Err(error) = startup::set_enabled(enabled)
+        {
+            self.error = Some(format!(
+                "Other settings saved. Could not change Start with Windows. {error}"
+            ));
+            self.show();
+        }
+        self.sync_preferences();
+        Ok(())
     }
 
     fn message(&mut self, message: &str) -> bool {
@@ -434,27 +455,34 @@ impl Desktop {
                     .evaluate_script(&format!("window.cduckPreferences({state})"));
             }
             Some("save") => {
-                self.capture(false);
-                // Only an explicit change in Settings touches the Startup folder.
-                // No startup preference is serialized into audio profiles.
-                let startup = command
-                    .as_object_mut()
-                    .and_then(|c| c.remove("startWithWindows"));
-                if let Some(Value::Bool(enabled)) = startup {
-                    self.send(&command.to_string());
-                    if self.error.is_none()
-                        && let Err(error) = startup::set_enabled(enabled)
-                    {
-                        self.error = Some(format!(
-                            "Other settings saved. Could not change Start with Windows. {error}"
-                        ));
-                        self.show();
-                    }
+                let preferences = command["preferences"] == true;
+                let startup = if preferences {
+                    command["startWithWindows"].as_bool()
                 } else {
-                    self.send(message);
+                    None
+                };
+                let result = self.save(command["settings"].take(), startup);
+                if preferences {
+                    let error = json!(result.as_ref().err());
+                    let _ = self
+                        .view
+                        .evaluate_script(&format!("window.cduckPreferenceSaved({error})"));
+                    if result.is_ok() {
+                        self.settings();
+                    }
+                } else if let Err(error) = result {
+                    self.error = Some(error);
+                    self.settings();
+                    self.show();
                 }
-                self.sync_preferences();
-                self.tray.set_shortcut(self.worker.settings.hotkey);
+            }
+            Some("previewCue") => {
+                if let Some(enabled) = command["enabled"].as_bool() {
+                    let error = json!(cue::play(enabled).err());
+                    let _ = self
+                        .view
+                        .evaluate_script(&format!("window.cduckCueResult({error})"));
+                }
             }
             Some("capture") => self.capture(command["active"] == true),
             Some("enable" | "test") => self.send(message),
@@ -509,8 +537,22 @@ impl Desktop {
             }
         }
         for event in GlobalHotKeyEvent::receiver().try_iter() {
-            if self.tray.shortcut.is_some() && event.state == HotKeyState::Pressed {
+            if self
+                .tray
+                .shortcut
+                .as_ref()
+                .is_some_and(|key| key.matches(&event))
+            {
+                let previous = self.worker.enabled;
                 self.toggle();
+                // This cue confirms the controller state, never an individual
+                // duck, a UI switch, a tray click or push-to-talk activity.
+                if self.worker.enabled != previous
+                    && self.worker.settings.toggle_sounds
+                    && let Err(error) = cue::play(self.worker.enabled)
+                {
+                    self.error = Some(error.into());
+                }
             }
         }
         self.tray.indicate(self.worker.ducking());

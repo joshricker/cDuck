@@ -6,7 +6,7 @@ and a game the target. Either side of the conversation will lower the game.
 
 [First call](#get-started) · [Discord](#discord-audio-isolation) ·
 [Microphone](#if-the-microphone-stays-silent) · [Push to talk](#use-push-to-talk) ·
-[Profiles](#profiles-triggers-and-targets) · [Volume](#volume-and-timing) ·
+[Shortcut and sounds](#ducking-shortcut-and-sounds) · [Profiles](#profiles-triggers-and-targets) · [Volume](#volume-and-timing) ·
 [Recovery](#volume-recovery) · [Window and tray](#window-and-tray) ·
 [Diagnostics](#live-diagnostics) · [Startup](#start-with-windows) · [Updates](#updates) ·
 [Privacy](#privacy-and-local-data)
@@ -33,7 +33,7 @@ file, cDuck opens your saved profile directly.
    Drag each yellow threshold marker above background noise and below normal
    speech. Either trigger can lower the other apps.
 
-**Ducking starts on.** Press **Ctrl+Shift+D** to pause or resume it. Closing
+**Ducking starts on.** The default shortcut to pause or resume is **Ctrl+Shift+D**. Closing
 the window sends cDuck to the system tray by default. Click the tray icon to
 reopen it. To exit, choose **Quit cDuck** from the tray menu or Settings.
 
@@ -154,10 +154,32 @@ sensitivity and trigger delay. When you release it, the normal hold and fade
 back apply once all triggers are quiet. The strongest active reduction wins.
 
 Each profile starts with no key assigned. To remove a binding, choose
-**Push to talk → Clear → Save**. **Ctrl+Shift+D** is reserved for turning
-ducking on and off. cDuck checks only the configured key and its required
+**Push to talk → Clear → Save**. Choose a different key from the enabled
+ducking shortcut. cDuck checks only the configured key and its required
 modifiers while ducking is enabled. It leaves the key available to other
 apps and does not change your Discord settings or control your microphone.
+
+## Ducking shortcut and sounds
+
+Starting in v0.9.1, open **Settings → Toggle ducking shortcut → Change key**.
+Press and release a combination such as **Ctrl+Alt+D**, or a function key
+such as **F9**, then click **Save**. **Esc** cancels key assignment.
+**Reset** selects **Ctrl+Shift+D** again.
+
+The shortcut works across profiles, including while cDuck is in the tray.
+Windows reserves F12. If Windows rejects a new shortcut or a profile uses
+it for push to talk, choose a different one. Your previous setting stays
+in place. When importing a profile with a conflicting push-to-talk key,
+change or disable the ducking shortcut first.
+
+**Shortcut sounds** starts on. Use the two play buttons to preview the cues.
+
+- **On** plays one rising chirp. Your triggers can lower other apps again.
+- **Off** plays two lower, falling chirps. Ducking is paused.
+
+Voice activity, push to talk and clicking the window or tray switch stay
+silent. To keep the keyboard shortcut without the sounds, switch off
+**Shortcut sounds** and click **Save**.
 
 ## Profiles, triggers and targets
 

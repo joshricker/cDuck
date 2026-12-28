@@ -315,6 +315,23 @@ mod tests {
     }
 
     #[test]
+    fn imported_push_to_talk_cannot_take_over_the_global_shortcut() {
+        let mut current = Settings::default();
+        current.toggle_key.key = b'K';
+        let mut incoming = current.profile().clone();
+        incoming.push_to_talk = Some(current.toggle_key);
+        let profile = decode(&encode(&incoming).unwrap()).unwrap();
+        assert!(
+            add(&current, profile.clone())
+                .unwrap_err()
+                .contains("push to talk")
+        );
+        assert_eq!(current.profiles.len(), 1);
+        current.hotkey = false;
+        assert_eq!(add(&current, profile).unwrap().profiles.len(), 2);
+    }
+
+    #[test]
     fn invalid_documents_cannot_bypass_normal_audio_validation() {
         let settings = Settings::default();
         let bytes = encode(settings.profile()).unwrap();

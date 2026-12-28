@@ -1,6 +1,6 @@
 // GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
 
-use crate::push_to_talk::Binding;
+use crate::{push_to_talk::Binding, shortcut};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -22,10 +22,18 @@ pub struct Settings {
     pub minimize_to_tray: bool,
     pub start_minimized: bool,
     pub hotkey: bool,
+    #[serde(default = "shortcut::default_key")]
+    pub toggle_key: Binding,
+    #[serde(default = "default_toggle_sounds")]
+    pub toggle_sounds: bool,
     #[serde(default)]
     pub light_theme: bool,
     #[serde(default)]
     pub updates: UpdateMode,
+}
+
+fn default_toggle_sounds() -> bool {
+    true
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +131,8 @@ impl Default for Settings {
             minimize_to_tray: false,
             start_minimized: false,
             hotkey: true,
+            toggle_key: shortcut::default_key(),
+            toggle_sounds: default_toggle_sounds(),
             light_theme: false,
             updates: UpdateMode::default(),
             profiles: vec![Profile {
@@ -217,7 +227,17 @@ impl Settings {
         if self.profiles.len() > MAX_PROFILES || self.active >= self.profiles.len() {
             return Err(invalid("Select a valid profile (up to 32 profiles)."));
         }
-        self.profiles.iter().try_for_each(Profile::validate)
+        shortcut::hotkey(self.toggle_key).map_err(invalid)?;
+        for profile in &self.profiles {
+            profile.validate()?;
+            if self.hotkey && profile.push_to_talk == Some(self.toggle_key) {
+                return Err(invalid(&format!(
+                    "The ducking shortcut is used for push to talk in “{}”. Choose a different shortcut.",
+                    profile.name
+                )));
+            }
+        }
+        Ok(())
     }
 
     pub fn load(dir: &Path) -> io::Result<Self> {
@@ -356,6 +376,49 @@ mod tests {
     }
 
     #[test]
+    fn older_settings_keep_their_shortcut_switch_and_gain_sound() {
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("toggleKey");
+        legacy.as_object_mut().unwrap().remove("toggleSounds");
+        for enabled in [true, false] {
+            legacy["hotkey"] = enabled.into();
+            let settings: Settings = serde_json::from_value(legacy.clone()).unwrap();
+            assert_eq!(settings.hotkey, enabled);
+            assert_eq!(settings.toggle_key, shortcut::default_key());
+            assert!(settings.toggle_sounds);
+            settings.validate().unwrap();
+        }
+    }
+
+    #[test]
+    fn only_the_enabled_toggle_key_is_reserved_across_profiles() {
+        let mut settings = Settings::default();
+        let mut other = settings.profile().clone();
+        other.name = "Streaming".into();
+        other.push_to_talk = Some(shortcut::default_key());
+        settings.profiles.push(other);
+        assert!(
+            settings
+                .validate()
+                .unwrap_err()
+                .to_string()
+                .contains("Streaming")
+        );
+        settings.hotkey = false;
+        settings.validate().unwrap();
+        settings.toggle_key = Binding {
+            key: 120,
+            ctrl: false,
+            shift: false,
+            alt: false,
+        };
+        settings.hotkey = true;
+        settings.validate().unwrap();
+        settings.profiles[0].push_to_talk = Some(settings.toggle_key);
+        assert!(settings.validate().is_err());
+    }
+
+    #[test]
     fn settings_survive_restart_and_invalid_changes_cannot_overwrite_them() {
         let path = std::env::temp_dir().join(format!("cduck-profiles-test-{}", std::process::id()));
         let mut settings = Settings::default();
@@ -365,6 +428,8 @@ mod tests {
         settings.active = 1;
         settings.profiles[1].name = "Game".into();
         settings.profiles[1].reduction = 60;
+        settings.toggle_key.key = b'M';
+        settings.toggle_sounds = false;
         settings.save(&path).unwrap();
         let loaded = Settings::load(&path).unwrap();
         assert_eq!(loaded, settings);

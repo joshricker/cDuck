@@ -243,6 +243,15 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .key-binding output { color: var(--gold); font-weight: 600; overflow-wrap: anywhere }
 .key-binding button { flex: none }
 .key-binding button.listening { border-color: var(--gold); color: var(--gold) }
+.shortcut-settings { padding: 13px; background: var(--inset); border: 1px solid var(--edge); border-radius: 10px }
+.shortcut-controls:not([hidden]) { display: grid; gap: 10px; margin-top: 10px }
+.shortcut-controls .key-binding { gap: 6px }
+.shortcut-controls output { flex: 1; min-width: 0 }
+.shortcut-controls .setting { border-top: 1px solid var(--edge); padding-top: 10px }
+.cue-preview { display: flex; gap: 8px }
+.cue-preview button { flex: 1; padding: 0 6px }
+.cue-preview svg { width: 13px; height: 13px; fill: currentColor; color: var(--gold) }
+.cue-preview button:first-child svg { color: var(--aqua) }
 .mouse-keys { display: flex; gap: 7px }
 .mouse-keys button { flex: 1; padding: 0 5px }
 .mouse-keys button[aria-pressed="true"] { border-color: #947a3e; color: var(--gold); background: #2b2923 }

@@ -36,10 +36,9 @@ function send(type, data = {}) {
   window.ipc.postMessage(JSON.stringify({type, ...data}));
 }
 
-function save(redraw = true, startWithWindows) {
+function save(redraw = true) {
   clearTriggerUndo();
-  // JSON omits undefined, so ordinary profile edits never change the shortcut.
-  send('save', { settings, startWithWindows });
+  send('save', {settings});
   if (redraw) render();
 }
 
@@ -456,32 +455,28 @@ function virtualKey(event) {
   return code;
 }
 
-function editPushToTalk() {
-  const p = profile();
-  let draft = p.pushToTalk;
+const defaultToggleKey = {key: 68, ctrl: true, shift: true, alt: false};
+
+function sameShortcut(a, b) {
+  return a && b && a.key === b.key && a.ctrl === b.ctrl && a.alt === b.alt && a.shift === b.shift;
+}
+
+function keyPicker(name, value, change, validate, update) {
   let listening = false;
   let pending;
   const row = element('div', 'key-binding');
   const label = element('output');
-  label.setAttribute('aria-label', 'Push-to-talk key');
+  label.setAttribute('aria-label', name);
   const record = button('', () => capture(!listening));
   row.append(label, record);
-  const mouse = element('div', 'mouse-keys');
-  const mouseKeys = [4, 5, 6];
-  for (const key of mouseKeys) {
-    mouse.append(button(keyName(key), () => choose({key, ctrl: false, shift: false, alt: false})));
-  }
-  const clear = button('Clear', () => choose(null), 'danger');
-  const commit = action('Save', () => { p.pushToTalk = draft; apply(); });
 
   function refresh() {
+    const draft = value();
     label.textContent = listening ? (pending ? shortcutName(pending) : 'Press a key…')
       : draft ? shortcutName(draft) : 'No key assigned';
     record.textContent = listening ? 'Stop listening' : draft ? 'Change key' : 'Set key';
     record.classList.toggle('listening', listening);
-    mouseKeys.forEach((key, i) => mouse.children[i].setAttribute('aria-pressed', draft?.key === key));
-    clear.disabled = !draft;
-    commit.disabled = listening || draft === p.pushToTalk;
+    update(listening);
   }
   function stop() { capture(false); }
   function capture(active) {
@@ -501,9 +496,11 @@ function editPushToTalk() {
     refresh();
   }
   function choose(binding) {
-    message('');
-    draft = binding;
     stop();
+    const error = validate(binding);
+    message(error || '');
+    if (error) return;
+    change(binding);
     refresh();
   }
   // Only the focused assignment button handles keys. Wait for release so
@@ -528,16 +525,36 @@ function editPushToTalk() {
   record.onkeyup = event => {
     if (!listening || pending?.key !== virtualKey(event)) return;
     event.preventDefault();
-    if (pending.key === 68 && pending.ctrl && pending.shift && !pending.alt) {
-      stop();
-      return message('Ctrl + Shift + D toggles ducking. Choose a different key.');
-    }
     choose(pending);
   };
   refresh();
+  return {row, choose};
+}
+
+function editPushToTalk() {
+  const p = profile();
+  let draft = p.pushToTalk;
+  const mouse = element('div', 'mouse-keys');
+  const mouseKeys = [4, 5, 6];
+  for (const key of mouseKeys) {
+    mouse.append(button(keyName(key), () => picker.choose({key, ctrl: false, shift: false, alt: false})));
+  }
+  const clear = button('Clear', () => picker.choose(null), 'danger');
+  const commit = action('Save', () => { p.pushToTalk = draft; apply(); });
+
+  function validate(next) {
+    if (settings.hotkey !== false && sameShortcut(next, settings.toggleKey || defaultToggleKey)) {
+      return shortcutName(next) + ' toggles ducking. Choose a different key.';
+    }
+  }
+  const picker = keyPicker('Push-to-talk key', () => draft, binding => { draft = binding; }, validate, listening => {
+    mouseKeys.forEach((key, i) => mouse.children[i].setAttribute('aria-pressed', draft?.key === key));
+    clear.disabled = !draft;
+    commit.disabled = listening || draft === p.pushToTalk;
+  });
   dialog('Push to talk', [
     help('With Ducking on, hold your chat app’s push-to-talk key to lower other apps. Releasing it uses the usual hold and fade back.'),
-    row,
+    picker.row,
     help('Press a single key or a combination with Ctrl, Shift or Alt. Esc cancels key assignment.'),
     mouse,
     help('To use only the key for your own voice, switch off the microphone trigger. Leave Discord on to duck when others speak.')
@@ -754,9 +771,50 @@ function advanced() {
   })]);
 }
 
+function toggleProblem(binding) {
+  const {key, ctrl, alt} = binding;
+  if (key === 123) return 'Windows reserves F12. Choose another key.';
+  if (!ctrl && !alt && key !== 19 && key !== 145 && (key < 112 || key > 135)) {
+    return 'Use Ctrl or Alt with this key, or choose a function key.';
+  }
+  const conflict = settings.profiles.find(p => sameShortcut(p.pushToTalk, binding));
+  if (conflict) return '“' + conflict.name + '” uses this key for push to talk. Choose a different shortcut.';
+}
+
+function shortcutSettings(draft, commit) {
+  const section = element('div', 'shortcut-settings');
+  const controls = element('div', 'shortcut-controls');
+  controls.hidden = !draft.hotkey;
+  section.append(setting('Toggle ducking shortcut', draft.hotkey, on => {
+    draft.hotkey = on;
+    controls.hidden = !on;
+    message('');
+  }), controls);
+  const reset = button('Reset', () => picker.choose(defaultToggleKey), 'text-button');
+  reset.title = 'Reset to ' + shortcutName(defaultToggleKey);
+  const picker = keyPicker('Ducking shortcut', () => draft.toggleKey, key => {
+    draft.toggleKey = key;
+  }, toggleProblem, listening => {
+    reset.disabled = listening || sameShortcut(draft.toggleKey, defaultToggleKey);
+    commit.disabled = listening;
+  });
+  picker.row.append(reset);
+  const previews = element('div', 'cue-preview');
+  previews.append(
+    button('On · rising', () => send('previewCue', {enabled: true}), '', 'play'),
+    button('Off · double', () => send('previewCue', {enabled: false}), '', 'play')
+  );
+  controls.append(picker.row,
+    element('small', '', 'Use Ctrl or Alt with a key, or a function key. Esc cancels.'),
+    setting('Shortcut sounds', draft.toggleSounds, on => { draft.toggleSounds = on; },
+      'Play a sound when you use the shortcut.'),
+    previews);
+  return section;
+}
+
 function preferences({enabled, moved, temporary, error}) {
   if ($('popup').open) return;
-  const draft = {...settings};
+  const draft = {hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, ...settings};
   let startup = enabled;
   let note = moved ? 'Another copy starts at sign-in. Save to use this copy instead.'
     : 'Open cDuck when you sign in to this Windows account.';
@@ -772,12 +830,30 @@ function preferences({enabled, moved, temporary, error}) {
   mode.value = draft.updates || 'check';
   mode.onchange = () => { draft.updates = mode.value; };
   updates.append(mode, element('small', '', 'Automatic checks contact GitHub after launch and daily. You choose when to install and restart.'));
+  const commit = action('Save', () => {
+    const problem = draft.hotkey && toggleProblem(draft.toggleKey);
+    if (problem) return message(problem);
+    const update = !error && (startup !== enabled || (moved && startup));
+    commit.disabled = true;
+    send('save', {settings: draft, preferences: true, startWithWindows: update ? startup : undefined});
+  });
+  // Windows can reject a shortcut already owned by another application.
+  // Keep the draft open for corrections until the desktop confirms the save.
+  window.cduckPreferenceSaved = problem => {
+    if (!$('popup').open || !commit.isConnected) return;
+    commit.disabled = false;
+    if (problem) return message(problem);
+    close();
+  };
+  window.cduckCueResult = problem => {
+    if ($('popup').open && commit.isConnected) message(problem || '');
+  };
   dialog('Settings', [
     setting('Start with Windows', startup, on => { startup = on; }, error || note, !!error),
     option('startMinimized', 'Start minimized', 'Open in the system tray without showing the window.'),
+    shortcutSettings(draft, commit),
     option('closeToTray', 'Close to system tray', 'Keep cDuck running when the window closes.'),
     option('minimizeToTray', 'Minimize to system tray'),
-    option('hotkey', 'Toggle ducking shortcut', 'Ctrl + Shift + D turns ducking on or off. Set a push-to-talk key under Triggers.'),
     option('lightTheme', 'Light theme', 'Use lighter panels and controls in every profile.'),
     updates,
     help('© 2026 Codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
@@ -785,12 +861,7 @@ function preferences({enabled, moved, temporary, error}) {
   ], [
     button('Quit cDuck', () => send('quit'), 'danger'),
     cancel(),
-    action('Save', () => {
-      const update = !error && (startup !== enabled || (moved && startup));
-      settings = draft;
-      close();
-      save(true, update ? startup : undefined);
-    })
+    commit
   ]);
 }
 

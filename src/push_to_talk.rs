@@ -41,9 +41,6 @@ impl Binding {
             160..=165 if !self.ctrl && !self.shift && !self.alt => {}
             _ => return Err("Choose a supported push-to-talk key or mouse button."),
         }
-        if self.key == b'D' && self.ctrl && self.shift && !self.alt {
-            return Err("Ctrl+Shift+D is reserved for toggling ducking.");
-        }
         Ok(())
     }
 
@@ -103,7 +100,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_keys_and_the_global_toggle() {
+    fn rejects_invalid_keys_but_leaves_shortcut_conflicts_to_settings() {
         for code in [0, 1, 2, 27, 91, 255] {
             assert!(single(code).validate().is_err());
         }
@@ -112,7 +109,7 @@ mod tests {
             shift: true,
             ..single(b'D')
         };
-        assert!(toggle.validate().is_err());
+        assert!(toggle.validate().is_ok());
         assert!(single(b'D').validate().is_ok());
     }
 }
