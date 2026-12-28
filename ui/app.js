@@ -11,7 +11,7 @@ const trigger = ({id, name}) => ({
 const target = ({id, name}) => ({ id, name, enabled: true, min: 0, max: 100, thresholdDb: -80 });
 const blankProfile = name => ({
   name, mode: 'all', triggers: [trigger(discord), trigger(defaultMic)], pushToTalk: null, targets: [], exclusions: [],
-  reduction: 60, attackMs: 100, holdMs: 500, releaseMs: 750, confirmMs: 40, curve: 'smooth'
+  reduction: 80, attackMs: 100, holdMs: 500, releaseMs: 750, confirmMs: 40, curve: 'smooth'
 });
 
 let settings;

@@ -143,7 +143,7 @@ fn rediscover_after_rejoin_and_restart() {
         .send(&json!({"type":"save", "settings":settings}).to_string())
         .unwrap();
     pressed.store(true, Ordering::Relaxed);
-    wait_for(&worker, &id, Some(32.0));
+    wait_for(&worker, &id, Some(16.0));
     assert_eq!(worker.frame()["pushToTalkHeld"], true);
     assert_eq!(worker.frame()["testing"], false);
     pressed.store(false, Ordering::Relaxed);
@@ -152,14 +152,14 @@ fn rediscover_after_rejoin_and_restart() {
     worker.send(r#"{"type":"enable","enabled":false}"#).unwrap();
 
     worker.send(r#"{"type":"test"}"#).unwrap();
-    wait_for(&worker, &id, Some(32.0));
+    wait_for(&worker, &id, Some(16.0));
     worker.send(r#"{"type":"enable","enabled":false}"#).unwrap();
     wait_for(&worker, &id, Some(80.0));
 
     writeln!(first.stdin.as_mut().unwrap()).unwrap();
     wait_for(&worker, &id, Some(70.0));
     worker.send(r#"{"type":"test"}"#).unwrap();
-    wait_for(&worker, &id, Some(28.0));
+    wait_for(&worker, &id, Some(14.0));
     wait_for(&worker, &id, Some(70.0));
     assert!(first.wait().unwrap().success());
     wait_for(&worker, &id, None);
@@ -167,7 +167,7 @@ fn rediscover_after_rejoin_and_restart() {
     // A brand new process arrives during an existing ducking event.
     worker.send(r#"{"type":"test"}"#).unwrap();
     let mut second = launch();
-    wait_for(&worker, &id, Some(32.0));
+    wait_for(&worker, &id, Some(16.0));
     // Promote the app to a trigger mid-test. Even if a saved target rule
     // still exists for the same app, it must be restored immediately.
     let mut trigger = Settings::default().profiles.remove(0).triggers.remove(0);

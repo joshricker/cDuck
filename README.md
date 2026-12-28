@@ -1,6 +1,6 @@
 # cDuck
 
-**cDuck v0.6.1** lowers games and music while you hold a push-to-talk key or
+**cDuck v0.6.2** lowers games and music while you hold a push-to-talk key or
 when your microphone or voice chat gets loud. It returns each app to its
 previous volume when the conversation stops. It reads peak
 levels from Windows without recording audio. Any sound above the threshold
@@ -18,8 +18,8 @@ can trigger it, including Discord notifications.
    Use **Exclusions** for apps that should always keep their volume, or choose
    **Selected apps** and **Add target** to lower only specific apps.
 3. Click **Test for 2s**. This lowers eligible apps even with the switch off,
-   then runs the normal hold and fade back. The default 60% reduction takes
-   a Windows mixer slider from 80% to 32% and back.
+   then runs the normal hold and fade back. The default 80% reduction takes
+   a Windows mixer slider from 80% to 16% and back.
 4. Join a call. Check the Discord and microphone meters in **Triggers**.
    Drag each yellow marker above the background noise and below normal speech.
    Either trigger can lower the other apps.
@@ -112,10 +112,11 @@ current communications device. The default trigger requires about 40 ms above
 
 ## Ducking
 
-The default profile reduces other apps by 60% over 100 ms, waits for half a
-second of quiet and restores each app over 750 ms. Simultaneous triggers use
-the strongest requested reduction. While a trigger remains active the audio
-stays lowered. You can set a separate reduction on each trigger.
+New profiles reduce other apps by 80% over 100 ms, wait for half a second
+of quiet and restore each app over 750 ms. Existing profiles keep their saved
+reduction. You can set a separate reduction on each trigger. When multiple
+triggers are active, cDuck uses the strongest reduction and keeps the audio
+lowered until all triggers are quiet.
 
 `mode` can be `all` or `selected`. Trigger apps, exclusions, disabled targets
 and unidentified sessions stay untouched in both modes. In `all` mode new

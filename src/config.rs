@@ -108,7 +108,7 @@ impl Default for Settings {
                 ],
                 targets: vec![],
                 exclusions: vec![],
-                reduction: 60,
+                reduction: 80,
                 attack_ms: 100,
                 hold_ms: 500,
                 release_ms: 750,
@@ -256,10 +256,12 @@ mod tests {
     fn settings_survive_restart_and_invalid_changes_cannot_overwrite_them() {
         let path = std::env::temp_dir().join(format!("cduck-profiles-test-{}", std::process::id()));
         let mut settings = Settings::default();
+        assert_eq!(settings.profile().reduction, 80);
         settings.save(&path).unwrap();
         settings.profiles.push(settings.profile().clone());
         settings.active = 1;
         settings.profiles[1].name = "Game".into();
+        settings.profiles[1].reduction = 60;
         settings.save(&path).unwrap();
         let loaded = Settings::load(&path).unwrap();
         assert_eq!(loaded, settings);

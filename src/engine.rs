@@ -196,6 +196,7 @@ mod tests {
     #[test]
     fn push_to_talk_skips_detection_delay_and_shares_hold_with_audio() {
         let mut profile = Settings::default().profiles.remove(0);
+        profile.reduction = 60;
         profile.confirm_ms = 5000;
         profile.triggers[0].reduction = Some(75);
         let discord = std::slice::from_ref(&profile.triggers[0].id);
@@ -219,6 +220,7 @@ mod tests {
     #[test]
     fn overlap_uses_deepest_trigger_then_waits_for_everyone_to_stop() {
         let mut p = Settings::default().profiles.remove(0);
+        p.reduction = 60;
         p.triggers[0].reduction = Some(75);
         let discord = p.triggers[0].id.clone();
         let mic = p.triggers[1].id.clone();
