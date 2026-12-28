@@ -21,6 +21,7 @@ pub struct Controller {
     _lease: Owned<HANDLE>,
     fades: Fades,
     plan: HashMap<String, Limits>,
+    idle_generation: Option<u64>,
 }
 
 impl Controller {
@@ -35,7 +36,7 @@ impl Controller {
             if exists {
                 return Err(io::Error::new(
                     io::ErrorKind::AlreadyExists,
-                    "A copy of cDuck is already controlling audio.",
+                    "cDuck is already controlling audio. Quit the tray copy or press Q in the running --duck console, then try again.",
                 ));
             }
             lease
@@ -45,10 +46,12 @@ impl Controller {
             _lease: lease,
             fades: Fades::default(),
             plan: HashMap::new(),
+            idle_generation: None,
         })
     }
 
     pub fn reset(&mut self, monitor: &Monitor) {
+        self.idle_generation = None;
         self.fades = Fades::default();
         self.plan.clear();
         self.mixer.apply(monitor, &self.plan);
@@ -64,6 +67,11 @@ impl Controller {
     ) -> f32 {
         let requested = strongest(profile, firing, manual);
         let (level, strength) = self.fades.tick(profile, requested, now);
+        // Trigger detection and fade timing always run at full cadence. An
+        // already-restored mixer needs no work until a new scan or signal.
+        if level == 0.0 && self.idle_generation == Some(monitor.generation) {
+            return level;
+        }
         self.plan.clear();
         if level > 0.0 {
             for meter in monitor.sources() {
@@ -73,6 +81,10 @@ impl Controller {
             }
         }
         self.mixer.apply(monitor, &self.plan);
+        // Never cache a failed restore or bypass a pending journal retry.
+        self.idle_generation =
+            (level == 0.0 && self.mixer.recovery_count() == 0 && self.mixer.warning().is_none())
+                .then_some(monitor.generation);
         level
     }
 

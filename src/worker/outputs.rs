@@ -33,6 +33,11 @@ impl Outputs {
 
 impl Playback {
     pub(super) fn scan_outputs(&mut self, monitor: &Monitor, settings: &mut Settings) -> bool {
+        // A transient failure while listing outputs is not an unplug. Don't
+        // re-apply a rule and erase a manual override when the API recovers.
+        if monitor.output_scan_failed {
+            return false;
+        }
         let next = Outputs::read(monitor);
         if *self.outputs == next {
             return false;
@@ -145,13 +150,15 @@ mod tests {
             dir: Default::default(),
             frame: Arc::new(Mutex::new(Published {
                 data: serde_json::json!({"enabled":true}),
+                activity: Default::default(),
                 outputs: Arc::new(Outputs::read(&devices(HEADSET))),
                 active: 1,
                 enabled: true,
                 revision: 0,
             })),
             revision: 0,
-            sender: Some(sender),
+            visible: true,
+            sender,
             handle: None,
         };
         assert!(worker.sync_outputs());
@@ -164,6 +171,24 @@ mod tests {
         worker.frame.lock().unwrap().revision = 1;
         worker.sync_outputs();
         assert!(worker.enabled, "accept the next acknowledged rule");
+    }
+
+    #[test]
+    fn transient_output_scan_failure_does_not_reapply_rules_on_recovery() {
+        let mut settings = configured();
+        let mut state = Playback::default();
+        assert!(state.scan_outputs(&devices(HEADSET), &mut settings));
+        state.enabled = false;
+        let mut unavailable = Monitor::default();
+        unavailable.output_scan_failed = true;
+        assert!(!state.scan_outputs(&unavailable, &mut settings));
+        assert_eq!(state.outputs.default_id, HEADSET);
+        assert!(!state.scan_outputs(&devices(HEADSET), &mut settings));
+        assert!(!state.enabled);
+        // An actual unplug and reconnect still applies the rule.
+        assert!(!state.scan_outputs(&Monitor::default(), &mut settings));
+        assert!(state.scan_outputs(&devices(HEADSET), &mut settings));
+        assert!(state.enabled);
     }
 
     #[test]

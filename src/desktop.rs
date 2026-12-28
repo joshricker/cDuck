@@ -5,6 +5,7 @@
 
 mod cue;
 mod indicator;
+mod power;
 use indicator::Indicator;
 
 use crate::{
@@ -24,7 +25,7 @@ use std::{
 use tao::{
     dpi::{LogicalSize, PhysicalSize},
     event::{Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoopBuilder},
+    event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     platform::{
         run_return::EventLoopExtRunReturn,
         windows::{EventLoopBuilderExtWindows, WindowExtWindows},
@@ -211,11 +212,23 @@ impl Tray {
     }
 }
 
+enum DesktopEvent {
+    Ipc(String),
+    CanUnload(Instant),
+}
+
 struct Desktop {
     worker: Worker,
     updater: updates::Updater,
     tray: Tray,
-    view: WebView,
+    view: Option<WebView>,
+    context: WebContext,
+    proxy: EventLoopProxy<DesktopEvent>,
+    hidden_since: Option<Instant>,
+    safe_to_unload: bool,
+    cached_icons: Option<Value>,
+    foreground: bool,
+    open_updates: bool,
     window: Window,
     ready: bool,
     first_launch: bool,
@@ -257,7 +270,9 @@ impl Desktop {
             (Theme::Dark, wry::Theme::Dark)
         };
         self.window.set_theme(Some(title));
-        let _ = self.view.set_theme(content);
+        if let Some(view) = &self.view {
+            let _ = view.set_theme(content);
+        }
     }
 
     fn switch_profile(&mut self, index: usize) {
@@ -309,17 +324,114 @@ impl Desktop {
         self.tray.updates.set_text(label);
         if self.ready {
             let status = self.updater.snapshot();
-            let _ = self
-                .view
-                .evaluate_script(&format!("window.cduckUpdate({status})"));
+            self.script(&format!("window.cduckUpdate({status})"));
         }
     }
 
-    fn show(&self) {
+    fn script(&self, script: &str) {
+        if let Some(view) = &self.view {
+            let _ = view.evaluate_script(script);
+        }
+    }
+
+    // Do not spin up a browser just to run the tray controller. The audio
+    // worker, update checker, menu and hotkeys are independent of this view.
+    fn ensure_view(&mut self) -> wry::Result<()> {
+        if self.view.is_some() {
+            return Ok(());
+        }
+        let proxy = self.proxy.clone();
+        let initial_navigation = Cell::new(true);
+        let view = WebViewBuilder::new_with_web_context(&mut self.context)
+            .with_html(document())
+            .with_theme(wry::Theme::Dark)
+            .with_background_color(BACKGROUND)
+            .with_browser_accelerator_keys(false)
+            .with_default_context_menus(false)
+            .with_devtools(false)
+            .with_permission_handler(|_| wry::PermissionResponse::Deny)
+            // NavigateToString loads our embedded page. Keep the IPC bridge
+            // private by blocking subsequent navigation and external windows.
+            .with_navigation_handler(move |uri| {
+                initial_navigation.replace(false)
+                    && (uri == "about:blank" || uri.starts_with("data:text/html"))
+            })
+            .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
+            .with_download_started_handler(|_, _| false)
+            .with_ipc_handler(move |request| {
+                let _ = proxy.send_event(DesktopEvent::Ipc(request.into_body()));
+            })
+            .build(&self.window)?;
+
+        self.view = Some(view);
+        self.sync_preferences();
+        Ok(())
+    }
+
+    fn sync_visibility(&mut self) {
+        let foreground = self.window.is_visible() && !self.window.is_minimized();
+        if self.view.is_some() && self.ready && !self.window.is_visible() {
+            if self.hidden_since.is_none() {
+                let since = Instant::now();
+                self.hidden_since = Some(since);
+                let proxy = self.proxy.clone();
+                // Keep the browser for an open dialog, unsaved edits or an
+                // active Undo. A late response cannot close a reopened view.
+                if let Some(view) = &self.view {
+                    let _ = view.evaluate_script_with_callback(
+                        "!document.querySelector('dialog[open]') && document.getElementById('triggerUndo').hidden",
+                        move |result| {
+                            if result == "true" {
+                                let _ = proxy.send_event(DesktopEvent::CanUnload(since));
+                            }
+                        },
+                    );
+                }
+            }
+            if self.safe_to_unload
+                && self
+                    .hidden_since
+                    .is_some_and(|when| when.elapsed() >= Duration::from_secs(10))
+            {
+                self.ready = false;
+                self.view = None;
+            }
+        } else {
+            self.hidden_since = None;
+            self.safe_to_unload = false;
+        }
+        if self.foreground == foreground {
+            return;
+        }
+        self.foreground = foreground;
+        self.worker.set_visible(foreground);
+        if let Some(view) = &self.view {
+            // Preserve unsaved forms and the compact layout while WebView2
+            // reclaims resources. Older runtimes can ignore the memory hint.
+            let _ = view.set_visible(foreground);
+            let level = if foreground {
+                wry::MemoryUsageLevel::Normal
+            } else {
+                wry::MemoryUsageLevel::Low
+            };
+            let _ = view.set_memory_usage_level(level);
+        }
+    }
+
+    fn show(&mut self) {
+        if let Err(e) = self.ensure_view() {
+            crate::show_error(&format!(
+                "Could not open cDuck’s window. Check the Microsoft Edge WebView2 Runtime and try again. Audio control is still available in the tray.\n\n{e}"
+            ));
+            return;
+        }
         self.window.set_minimized(false);
         self.window.set_visible(true);
+        self.sync_visibility();
         self.window.set_focus();
-        let _ = self.view.focus();
+        if let Some(view) = &self.view {
+            let _ = view.focus();
+        }
     }
 
     fn toggle(&mut self) {
@@ -329,17 +441,13 @@ impl Desktop {
 
     fn settings(&self) {
         if let Ok(settings) = serde_json::to_string(&self.worker.settings) {
-            let _ = self
-                .view
-                .evaluate_script(&format!("window.cduckSettings({settings})"));
+            self.script(&format!("window.cduckSettings({settings})"));
         }
     }
 
     fn outputs(&self) {
         if let Ok(devices) = serde_json::to_string(self.worker.outputs.as_ref()) {
-            let _ = self
-                .view
-                .evaluate_script(&format!("window.cduckOutputs({devices})"));
+            self.script(&format!("window.cduckOutputs({devices})"));
         }
     }
 
@@ -354,9 +462,7 @@ impl Desktop {
         if active != previous {
             self.sync_preferences();
             if self.ready {
-                let _ = self
-                    .view
-                    .evaluate_script(&format!("window.cduckOutputProfile({active})"));
+                self.script(&format!("window.cduckOutputProfile({active})"));
             }
         }
     }
@@ -421,8 +527,16 @@ impl Desktop {
                 self.settings();
                 self.outputs();
                 self.update_status();
-                if std::mem::take(&mut self.first_launch) {
-                    let _ = self.view.evaluate_script("window.cduckSetup()");
+                if self.full_size.is_some() {
+                    self.script("document.getElementById('compact').click()");
+                }
+                if let Some(icons) = &self.cached_icons {
+                    self.script(&format!("window.cduckPanel.update({{icons:{icons}}})"));
+                }
+                if std::mem::take(&mut self.open_updates) {
+                    self.script("window.cduckShowUpdates()");
+                } else if std::mem::take(&mut self.first_launch) {
+                    self.script("window.cduckSetup()");
                 }
             }
             Some("diagnostics" | "clearDiagnostics" | "recovery" | "restoreVolume") => {
@@ -434,13 +548,11 @@ impl Desktop {
                 let result = self
                     .profile_action(action)
                     .unwrap_or_else(|error| json!({"error":error}));
-                let _ = self
-                    .view
-                    .evaluate_script(&format!("window.cduckProfileResult({result})"));
+                self.script(&format!("window.cduckProfileResult({result})"));
             }
             Some("exportDiagnostics") => {
                 let result = report::save(HWND(self.window.hwnd() as _), &self.worker.frame());
-                let _ = self.view.evaluate_script(&format!(
+                self.script(&format!(
                     "window.cduckDiagnostics.exported({})",
                     json!(result)
                 ));
@@ -477,9 +589,7 @@ impl Desktop {
                 // Read the actual shortcut each time Settings opens. The user
                 // may have removed it or moved the executable between launches.
                 let state = startup::status();
-                let _ = self
-                    .view
-                    .evaluate_script(&format!("window.cduckPreferences({state})"));
+                self.script(&format!("window.cduckPreferences({state})"));
             }
             Some("save") => {
                 let preferences = command["preferences"] == true;
@@ -491,9 +601,7 @@ impl Desktop {
                 let result = self.save(command["settings"].take(), startup);
                 if preferences {
                     let error = json!(result.as_ref().err());
-                    let _ = self
-                        .view
-                        .evaluate_script(&format!("window.cduckPreferenceSaved({error})"));
+                    self.script(&format!("window.cduckPreferenceSaved({error})"));
                     if result.is_ok() {
                         self.settings();
                     }
@@ -510,9 +618,7 @@ impl Desktop {
                         .map_err(|_| "Choose a sound style to preview.")
                         .and_then(|style| cue::play(style, enabled));
                     let error = json!(result.err());
-                    let _ = self
-                        .view
-                        .evaluate_script(&format!("window.cduckCueResult({error})"));
+                    self.script(&format!("window.cduckCueResult({error})"));
                 }
             }
             Some("capture") => self.capture(command["active"] == true),
@@ -560,7 +666,11 @@ impl Desktop {
                 self.toggle();
             } else if event.id() == self.tray.updates.id() {
                 self.show();
-                let _ = self.view.evaluate_script("window.cduckShowUpdates()");
+                if self.ready {
+                    self.script("window.cduckShowUpdates()");
+                } else {
+                    self.open_updates = self.view.is_some();
+                }
             } else if let Some(index) = self.tray.choices.iter().position(|p| p.id() == event.id())
             {
                 self.switch_profile(index);
@@ -588,10 +698,12 @@ impl Desktop {
                 }
             }
         }
-        self.tray.indicate(self.worker.ducking());
-        if self.ready && self.window.is_visible() && !self.window.is_minimized() {
+        self.sync_visibility();
+        self.tray.indicate(self.worker.activity().0);
+        if self.ready && self.foreground {
             let mut frame = self.worker.frame();
             if let Some(icons) = self.worker.icons.updates() {
+                self.cached_icons = Some(icons.clone());
                 frame["icons"] = icons;
             }
             for error in [&self.error, &self.tray.shortcut_error]
@@ -601,9 +713,7 @@ impl Desktop {
                 let existing = frame["error"].as_str().unwrap_or_default();
                 frame["error"] = format!("{existing} {error}").trim().into();
             }
-            let _ = self
-                .view
-                .evaluate_script(&format!("window.cduckFrame({frame})"));
+            self.script(&format!("window.cduckFrame({frame})"));
         }
         true
     }
@@ -614,7 +724,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let Some(activation) = Activation::claim("Local\\cDuck.Desktop.Activate")? else {
         return Ok(());
     };
-    let mut events = EventLoopBuilder::<String>::with_user_event()
+    let mut events = EventLoopBuilder::<DesktopEvent>::with_user_event()
         .with_theme(Some(Theme::Dark))
         .build();
     let proxy = events.create_proxy();
@@ -630,33 +740,19 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .with_min_inner_size(LogicalSize::new(800., 600.))
         .with_visible(false)
         .build(&events)?;
-    let mut context = WebContext::new(Some(crate::config::state_dir()?.join("WebView2")));
-    let initial_navigation = Cell::new(true);
-    let view = WebViewBuilder::new_with_web_context(&mut context)
-        .with_html(document())
-        .with_theme(wry::Theme::Dark)
-        .with_background_color(BACKGROUND)
-        .with_browser_accelerator_keys(false)
-        .with_default_context_menus(false)
-        .with_devtools(false)
-        .with_permission_handler(|_| wry::PermissionResponse::Deny)
-        // NavigateToString loads our embedded page. Keep the IPC bridge
-        // private by blocking subsequent navigation and external windows.
-        .with_navigation_handler(move |uri| {
-            initial_navigation.replace(false)
-                && (uri == "about:blank" || uri.starts_with("data:text/html"))
-        })
-        .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
-        .with_download_started_handler(|_, _| false)
-        .with_ipc_handler(move |request| {
-            let _ = proxy.send_event(request.into_body());
-        })
-        .build(&window)?;
+    let context = WebContext::new(Some(crate::config::state_dir()?.join("WebView2")));
     let mut app = Desktop {
         worker,
         updater: updates::Updater::new(),
         tray,
-        view,
+        view: None,
+        hidden_since: None,
+        safe_to_unload: false,
+        cached_icons: None,
+        context,
+        proxy,
+        foreground: true,
+        open_updates: false,
         window,
         ready: false,
         first_launch,
@@ -665,8 +761,16 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         capturing: false,
         error: None,
     };
+    // Drop the subclass before the native window and worker.
+    let power = power::Notifications::install(HWND(app.window.hwnd() as _), app.worker.power());
+    if power.is_none() {
+        app.error = Some("Windows sleep notifications are unavailable. cDuck will check for returning devices automatically.".into());
+    }
     app.sync_preferences();
-    if !app.worker.settings.start_minimized {
+    if app.worker.settings.start_minimized {
+        app.sync_visibility();
+    } else {
+        app.ensure_view().map_err(|e| format!("Could not load the window. Check the Microsoft Edge WebView2 Runtime, then reopen cDuck.\n\n{e}"))?;
         app.show();
     }
     let mut next = Instant::now();
@@ -674,13 +778,18 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     // before the process exits, including when Quit comes from the tray.
     events.run_return(|event, _, flow| {
         let keep_running = match event {
-            Event::UserEvent(message) => app.message(&message),
+            Event::UserEvent(DesktopEvent::Ipc(message)) => app.message(&message),
+            Event::UserEvent(DesktopEvent::CanUnload(when)) => {
+                app.safe_to_unload = app.hidden_since == Some(when);
+                true
+            }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
                 if app.worker.settings.close_to_tray {
                     app.window.set_visible(false);
+                    app.sync_visibility();
                 }
                 app.worker.settings.close_to_tray
             }

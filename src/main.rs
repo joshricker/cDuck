@@ -44,20 +44,25 @@ mod updates;
 mod worker;
 
 #[cfg(windows)]
+fn show_error(details: &str) {
+    use windows::{
+        Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW},
+        core::{HSTRING, w},
+    };
+    let text = HSTRING::from(details);
+    // SAFETY: Both strings are valid for the duration of the modal dialog.
+    unsafe { MessageBoxW(None, &text, w!("cDuck"), MB_OK | MB_ICONERROR) };
+}
+
+#[cfg(windows)]
 fn main() -> std::process::ExitCode {
     use std::io::{self, IsTerminal};
     use std::process::ExitCode;
 
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() {
-        use windows::{
-            Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW},
-            core::{HSTRING, w},
-        };
         if let Err(error) = desktop::run() {
-            let text = HSTRING::from(format!("Could not start cDuck.\n\n{error}"));
-            // SAFETY: Both strings are valid for the duration of the modal dialog.
-            unsafe { MessageBoxW(None, &text, w!("cDuck"), MB_OK | MB_ICONERROR) };
+            show_error(&format!("Could not start cDuck.\n\n{error}"));
             return ExitCode::FAILURE;
         }
         return ExitCode::SUCCESS;

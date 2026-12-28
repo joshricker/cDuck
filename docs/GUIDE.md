@@ -59,6 +59,12 @@ When ducking starts, the duck in the window briefly dips. It stays still
 when reduced motion is enabled. cDuck uses icons from running apps when
 available and built-in symbols for apps without an accessible icon.
 
+Starting in v0.9.6, **Start minimized** runs the audio controller without
+opening WebView2. The tray menu and hotkeys remain available. After you
+send the window to the tray, cDuck waits 10 seconds before releasing the
+interface. It keeps an open dialog or pending Undo in memory. Opening the
+window again can take a moment.
+
 ## Read the meters
 
 If the room noise reaches −50 dB and your voice reaches −25 dB, try a
@@ -314,9 +320,13 @@ cDuck has to be running to apply the recovery. It keeps pending records for
 up to seven days, including across cDuck restarts. It looks for the same
 Windows session or a single matching replacement with the expected level.
 If several sessions could match, cDuck leaves that level alone until it can
-identify the match. A different slider value takes priority. Check the
-Windows mixer if an app changes audio devices, another program also changes
-volumes, or cDuck is forced to exit during a fade.
+identify the match. A different slider value takes priority.
+
+Starting in v0.9.6, cDuck records each planned volume change before applying
+it. If cDuck or Windows stops mid-fade, reopen cDuck and play audio from the
+affected app. Check **Targets → Volume recovery**. If you moved a slider
+or changed outputs, check the level in Windows Volume mixer too. Recovery
+depends on Windows returning a matching session and an intact recovery file.
 
 ## Volume recovery
 
@@ -439,6 +449,16 @@ Keep settings and volume history private. To remove cDuck, disable **Start with 
 save and choose **Quit cDuck** to restore volumes. You can then delete
 the files you extracted and, if you want to discard your profiles and any pending
 volume restores, its data folder.
+
+## Troubleshooting
+
+| Symptom | What to try |
+| --- | --- |
+| No sound after sleep, hibernation or unplugging a headset | Check the default Windows output and play audio. Open **Diagnostics → Devices** to see whether Windows has made the device available again. Check **Settings → Output devices** if your profile changed. |
+| The Discord or mic meter is stuck | Check **Diagnostics → Triggers**. Rejoin the call or [check the selected mic](#if-the-microphone-stays-silent). |
+| Volume recovery is unavailable | Check free space and write access to the [data folder](#privacy-and-local-data). Quit cDuck and back up `volumes.json` before repairing it. Check any affected sliders in Windows Volume mixer. |
+| Settings cannot be read | With cDuck closed, back up `settings.json`. Rename it to start fresh, or restore a working copy to keep your profiles. |
+| Another copy controls audio | Quit the tray copy or press **Q** in a running `--duck` console. Only one controller can change volumes at a time. |
 
 ## Help and source code
 

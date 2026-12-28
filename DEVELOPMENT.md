@@ -33,6 +33,13 @@ For the interactive console, press **Q** or **Esc** to exit and use the
 
 ## Packaging for Windows x64
 
+The **Windows checks** workflow runs on pushes and pull requests. It
+checks formatting, tests, Clippy and the release build, links the
+portable executable, then checks the version and exercises the UI
+against temporary settings. It never publishes a release. Run the
+desktop check locally with `node .github/tests/desktop.cjs target/release/cDuck.exe`
+after building in a Git checkout.
+
 Run `.\tools\package.ps1` in PowerShell 7 on a Windows x64 MSVC host.
 Packaging includes the Rust toolchain's standard library notices. If you
 installed a minimal toolchain, run `rustup component add rust-docs` first. Use
@@ -152,6 +159,15 @@ should fit without scrolling. Disable the shortcut and check that its
 saved key and sound stay visible but inactive. Expand **Output devices**
 with several long names. Check that **Save** and **Cancel** stay visible
 as you scroll and that opening a trigger still shows the smaller dialog.
+
+### Tray and power transitions
+
+Start minimized with an isolated settings folder. Check that the tray
+controls work before WebView2 loads. Open the window, send it back to the
+tray and wait at least 10 seconds. Check that reopening restores the
+interface and that a hidden Settings draft is retained. Test sleep and
+hibernation during a fade, then reconnect an output and a microphone.
+Check the original app levels and verify Discord can trigger another fade.
 
 ### Output switching
 

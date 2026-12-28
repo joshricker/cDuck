@@ -1,0 +1,40 @@
+name: Windows checks
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up stable Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update
+      - run: cargo fmt --check
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo build --locked --release
+
+      # Match the portable executable in tools/package.ps1 without publishing a release.
+      - name: Link the static Windows runtime
+        run: cargo rustc --release --locked --bin cDuck -- -C target-feature=+crt-static -C strip=symbols
+      - name: Check the executable version, UI defaults and desktop controls
+        run: |
+          $project = cargo metadata --locked --format-version 1 --no-deps | ConvertFrom-Json
+          $exe = Get-Item -LiteralPath (Join-Path $project.target_directory 'release/cDuck.exe')
+          if ($exe.VersionInfo.ProductVersion -cne $project.packages[0].version) {
+            throw 'The version in cDuck.exe does not match Cargo.toml.'
+          }
+          node .github/tests/desktop.cjs $exe.FullName

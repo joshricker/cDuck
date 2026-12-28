@@ -3,7 +3,12 @@
 //! Windows Core Audio discovery is slower than polling existing meters.
 //! Rebuild the list periodically and reuse the handles between scans.
 
-use crate::{app_audio, capture::Reading, config::Profile, mic};
+use crate::{
+    app_audio,
+    capture::Reading,
+    config::{DEFAULT_INPUT, Profile},
+    mic,
+};
 use std::{collections::HashMap, ffi::OsString, os::windows::ffi::OsStringExt, path::PathBuf};
 use windows::Win32::{
     Devices::FunctionDiscovery::PKEY_Device_FriendlyName,
@@ -30,6 +35,7 @@ pub struct Monitor {
     pub generation: u64,
     pub default_input: String,
     pub default_output: String,
+    pub(crate) output_scan_failed: bool,
     pub playback: Vec<Output>,
     pub inputs: Vec<Meter>,
     pub warnings: Vec<String>,
@@ -215,6 +221,16 @@ fn window_peak(previous: Option<f32>, reading: Option<f32>) -> Option<f32> {
 }
 
 impl Monitor {
+    // Never let an old endpoint, process activation or mic retry timer
+    // survive a power transition. Keep generation monotonic so the mixer
+    // also retires its bindings, even if endpoint IDs do not change.
+    pub(crate) fn invalidate(&mut self) {
+        *self = Self {
+            generation: self.generation.wrapping_add(1),
+            ..Self::default()
+        };
+    }
+
     pub fn rescan(&mut self) -> Result<()> {
         // Release old sessions first so closed apps don't stay alive in our list.
         self.generation = self.generation.wrapping_add(1);
@@ -239,6 +255,7 @@ impl Monitor {
         self.playback.clear();
         self.default_input.clear();
         self.default_output.clear();
+        self.output_scan_failed = true;
         let mut previous = std::mem::take(&mut self.inputs);
         self.warnings.clear();
 
@@ -259,6 +276,7 @@ impl Monitor {
             .map(|device| endpoint_id(&device, "output"))
             .unwrap_or_default();
         let playback = self.scan_devices(&devices, eRender);
+        self.output_scan_failed = playback.is_err();
         let inputs = self.scan_devices(&devices, eCapture);
         // Preserve an open stream (or its retry timer) across scans, keyed by
         // physical endpoint even when a trigger follows the default device.
@@ -270,8 +288,12 @@ impl Monitor {
         }
         match (playback, inputs) {
             (Err(error), Err(_)) => return Err(error),
-            (Err(error), _) => self.warnings.push(format!("Playback scan failed: {error}")),
-            (_, Err(error)) => self.warnings.push(format!("Input scan failed: {error}")),
+            (Err(error), _) => self.warnings.push(format!(
+                "Cannot list outputs. Check Windows Sound settings. Retrying. {error}"
+            )),
+            (_, Err(error)) => self.warnings.push(format!(
+                "Cannot list microphones. Check Windows Sound settings. Retrying. {error}"
+            )),
             _ => {}
         }
         Ok(())
@@ -321,6 +343,37 @@ impl Monitor {
     }
 
     pub fn sample(&mut self, profile: &Profile, enabled: bool) {
+        self.sample_for_view(profile, enabled, true);
+    }
+
+    // A hidden window needs no display peaks. Keep collecting triggers and
+    // threshold-gated targets so the very first duck still uses live audio.
+    // Return whether a selected trigger is present for low-latency polling.
+    pub(crate) fn sample_for_view(
+        &mut self,
+        profile: &Profile,
+        enabled: bool,
+        visible: bool,
+    ) -> bool {
+        let mut listening = false;
+        let mut needed = |id: &str| {
+            if visible {
+                return true;
+            }
+            if enabled
+                && !id.is_empty()
+                && profile.triggers.iter().any(|t| {
+                    t.enabled && (t.id == id || (t.id == DEFAULT_INPUT && id == self.default_input))
+                })
+            {
+                listening = true;
+                return true;
+            }
+            profile
+                .targets
+                .iter()
+                .any(|t| t.id == id && t.enabled && t.threshold_db > -80)
+        };
         for app in self.isolated.values_mut() {
             app.cached = None;
         }
@@ -330,7 +383,11 @@ impl Monitor {
             .filter_map(|d| d.sessions.as_mut().ok())
             .flatten()
         {
-            if app_audio::requested(profile, enabled, &meter.id) {
+            if !needed(&meter.id) {
+                meter.app_status = None;
+                meter.peak = None;
+                meter.latest = None;
+            } else if app_audio::requested(profile, enabled, &meter.id) {
                 if let Some(pid) = meter.pid.filter(|&pid| pid != 0)
                     && let Some(owner) = &meter.owner
                     && !process_exited(**owner)
@@ -355,6 +412,12 @@ impl Monitor {
         // the corresponding streams on this same worker thread.
         self.isolated.retain(|_, app| app.cached.is_some());
         for input in &mut self.inputs {
+            if !needed(&input.id) {
+                input.direct = None;
+                input.peak = None;
+                input.latest = None;
+                continue;
+            }
             input.sample(mic::requested(
                 profile,
                 enabled,
@@ -362,6 +425,7 @@ impl Monitor {
                 &input.id,
             ));
         }
+        listening
     }
 
     pub fn sources(&self) -> impl Iterator<Item = &Meter> {
@@ -505,6 +569,41 @@ fn process_info(pid: u32) -> Option<(PathBuf, Owned<HANDLE>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_keeps_selected_triggers_live_and_releases_stale_samples_on_disconnect() {
+        let settings = crate::config::Settings::default();
+        let p = settings.profile();
+        let mut monitor = Monitor {
+            generation: 12,
+            default_input: "input:usb".into(),
+            default_output: "output:headphones".into(),
+            inputs: vec![Meter::simulated("input:usb", "Mic", 0.4)],
+            ..Default::default()
+        };
+        assert!(monitor.sample_for_view(p, true, false));
+        monitor.default_input = "input:other".into();
+        assert!(!monitor.sample_for_view(p, true, false));
+        assert!(monitor.inputs[0].latest.is_none());
+        assert!(monitor.inputs[0].peak.is_none());
+
+        monitor.playback.push(Output {
+            id: monitor.default_output.clone(),
+            name: "Headphones".into(),
+            sessions: Ok(vec![Meter::simulated(
+                "app:discord.exe",
+                "Discord.exe",
+                1.0,
+            )]),
+        });
+        assert!(monitor.sample_for_view(p, true, false));
+        assert!(!monitor.sample_for_view(p, false, false));
+        monitor.invalidate();
+        assert_eq!(monitor.generation, 13);
+        assert_eq!(monitor.sources().count(), 0);
+        assert!(monitor.default_input.is_empty());
+        assert!(monitor.default_output.is_empty());
+    }
 
     #[test]
     fn silent_and_unreadable_are_distinct() {
@@ -660,6 +759,13 @@ mod tests {
         monitor.sample(profile, true);
         assert!(monitor.isolated.is_empty());
         assert!(monitor.sources().all(|m| m.app_status.is_none()));
+        monitor.playback[0].sessions = Ok(vec![fake()]);
+        profile.triggers = Settings::default().profiles.remove(0).triggers;
+        profile.triggers[0].id = fake().id;
+        assert!(monitor.sample_for_view(profile, true, false));
+        assert_eq!(monitor.isolated.len(), 1);
+        monitor.invalidate();
+        assert!(monitor.isolated.is_empty());
     }
 
     #[test]

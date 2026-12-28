@@ -7,7 +7,8 @@ use crate::audio::Monitor;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -16,6 +17,8 @@ use windows::{
     core::{Interface, PWSTR},
 };
 
+#[cfg(test)]
+mod crash;
 mod recovery;
 pub use recovery::RecoveryEntry;
 
@@ -78,12 +81,29 @@ struct Saved {
     group: String,
     baseline: f32,
     last: f32,
+    // A fade step is journaled before touching the mixer. If cDuck stops
+    // partway through the batch, each slider can be at either exact level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    previous: Option<f32>,
     timestamp: u64,
     #[serde(default)]
     name: String,
     // A token identifies one ducking event, never a Windows session or path.
     #[serde(skip, default = "recovery::next_token")]
     token: u64,
+}
+
+impl Saved {
+    fn matches(&self, level: f32) -> bool {
+        same(level, self.last) || self.previous.is_some_and(|old| same(level, old))
+    }
+
+    fn reconnect(&mut self, level: f32, name: &str) {
+        self.last = level;
+        self.previous = None;
+        self.token = recovery::next_token();
+        name.clone_into(&mut self.name);
+    }
 }
 
 fn now() -> u64 {
@@ -115,6 +135,7 @@ impl Journal {
         };
         let before = saved.len();
         saved.retain(|_, entry| {
+            entry.previous = entry.previous.filter(|v| (0.0..entry.baseline).contains(v));
             (0.0..=1.0).contains(&entry.baseline)
                 && (0.0..entry.baseline).contains(&entry.last)
                 && now().abs_diff(entry.timestamp) < RECOVERY_SECONDS
@@ -141,15 +162,86 @@ impl Journal {
                 return Err(error);
             }
         } else {
-            if let Some(dir) = self.path.parent() {
-                fs::create_dir_all(dir)?;
-            }
             let temp = self.path.with_extension("tmp");
-            fs::write(&temp, serde_json::to_vec(&self.saved)?)?;
+            // Sync the replacement before renaming it. A crash while writing
+            // the temporary file must leave the previous journal readable.
+            let mut file = match fs::File::create(&temp) {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    fs::create_dir_all(self.path.parent().ok_or(error)?)?;
+                    fs::File::create(&temp)?
+                }
+                result => result?,
+            };
+            file.write_all(&serde_json::to_vec(&self.saved)?)?;
+            file.sync_all()?;
+            drop(file);
             fs::rename(temp, &self.path)?;
         }
         self.dirty = false;
         Ok(())
+    }
+
+    // One durable journal write for the entire frame, regardless of how
+    // many apps are fading. On a steady hold the next flush confirms the
+    // final levels and subsequent ticks perform no disk I/O.
+    fn commit<'a, V: Volume + 'a>(
+        &mut self,
+        changes: impl IntoIterator<Item = Change<'a, V>>,
+    ) -> Result<(), String> {
+        let result = self.flush();
+        let mut warning = result.as_ref().err().map(|e| {
+            format!(
+                "Cannot save volume recovery data ({e}). Check free space and write access to the cDuck data folder."
+            )
+        });
+        for change in changes {
+            if let Err(error) = change.finish(self, result.is_ok()) {
+                warning = Some(error);
+            }
+        }
+        warning.map_or(Ok(()), Err)
+    }
+}
+
+struct Change<'a, V> {
+    channel: &'a mut Channel<V>,
+    instance: &'a str,
+    expected: f32,
+}
+
+impl<V: Volume> Change<'_, V> {
+    fn finish(self, book: &mut Journal, persisted: bool) -> Result<(), String> {
+        let saved = book.saved.get_mut(self.instance).expect("staged slider");
+        let previous = saved.previous.take();
+        book.dirty |= previous.is_some();
+        let result = if persisted {
+            // The user can move the slider while we're waiting for storage.
+            match self.channel.volume.read() {
+                Ok(level) if same(level, self.expected) => self.channel.volume.write(saved.last),
+                Ok(_) => {
+                    self.channel.gate = Gate::Manual;
+                    book.forget(self.instance);
+                    return Ok(());
+                }
+                Err(error) => Err(error),
+            }
+        } else {
+            Ok(())
+        };
+        if !persisted || result.is_err() {
+            // Never advance the working level on a failed disk or COM write.
+            if let Some(old) = previous {
+                saved.last = old;
+            } else {
+                book.forget(self.instance);
+            }
+        }
+        result.map_err(|e| {
+            format!(
+                "Could not change the volume for {} ({e}). Check the app in Windows Volume mixer.",
+                self.channel.name
+            )
+        })
     }
 }
 
@@ -161,7 +253,7 @@ impl<V: Volume> Channel<V> {
         if let Some(saved) = book.saved.get(instance)
             && let Ok(level) = self.volume.read()
         {
-            if same(level, saved.last) {
+            if saved.matches(level) {
                 let _ = self.volume.write(saved.baseline);
             } else {
                 book.forget(instance);
@@ -170,7 +262,7 @@ impl<V: Volume> Channel<V> {
     }
 
     // Transfer the original volume before the first tick of a new session.
-    // Let drive() use it directly if ducking is still in progress, avoiding a
+    // Let stage() use it directly if ducking is still in progress, avoiding a
     // jump to full volume. A live sibling's slider is never a recovery record.
     fn reconnect(
         &mut self,
@@ -185,11 +277,12 @@ impl<V: Volume> Channel<V> {
             return Ok(());
         }
         if let Some(saved) = book.saved.get_mut(instance) {
-            if !same(self.volume.read()?, saved.last) {
+            let level = self.volume.read()?;
+            if !saved.matches(level) {
                 book.forget(instance);
             } else {
-                saved.token = recovery::next_token();
-                saved.name.clone_from(&self.name);
+                book.dirty |= saved.previous.is_some();
+                saved.reconnect(level, &self.name);
             }
             self.gate = Gate::Waiting;
             return Ok(());
@@ -208,7 +301,7 @@ impl<V: Volume> Channel<V> {
         // If a read fails, leave the level alone and retry on the next scan.
         let level = self.volume.read()?;
         if !only_session || candidates.peek().is_some() {
-            if !same(level, entry.last) && !candidates.any(|(_, s)| same(level, s.last)) {
+            if !entry.matches(level) && !candidates.any(|(_, s)| s.matches(level)) {
                 self.gate = Gate::Waiting;
             }
             return Ok(());
@@ -217,9 +310,8 @@ impl<V: Volume> Channel<V> {
         if let Some(mut saved) = book.saved.remove(&key) {
             // A different value is the app's new baseline. Retire the old
             // record so a future slider change can't accidentally match it.
-            if same(level, saved.last) {
-                saved.token = recovery::next_token();
-                saved.name.clone_from(&self.name);
+            if saved.matches(level) {
+                saved.reconnect(level, &self.name);
                 book.saved.insert(instance.into(), saved);
             }
             book.dirty = true;
@@ -231,7 +323,7 @@ impl<V: Volume> Channel<V> {
     fn restore(&mut self, instance: &str, book: &mut Journal) -> windows::core::Result<()> {
         self.gate = Gate::Waiting;
         if let Some(saved) = book.saved.get(instance) {
-            if same(self.volume.read()?, saved.last) {
+            if saved.matches(self.volume.read()?) {
                 self.volume.write(saved.baseline)?;
             }
             book.forget(instance);
@@ -239,6 +331,87 @@ impl<V: Volume> Channel<V> {
         Ok(())
     }
 
+    fn stage<'a>(
+        &'a mut self,
+        instance: &'a str,
+        book: &mut Journal,
+        limits: Option<Limits>,
+        peak: Option<f32>,
+    ) -> Result<Option<Change<'a, V>>, String> {
+        if matches!(self.gate, Gate::Pending) {
+            return Ok(None);
+        }
+        let Some(limits) = limits.filter(|l| {
+            l.reduction.is_finite() && l.reduction > 0.0 && l.min.is_finite() && l.max.is_finite()
+        }) else {
+            self.restore(instance, book).map_err(|e| e.to_string())?;
+            return Ok(None);
+        };
+        if matches!(self.gate, Gate::Manual) {
+            return Ok(None);
+        }
+        if matches!(self.gate, Gate::Waiting) {
+            if limits.threshold_db > -80
+                && peak.is_none_or(|p| p < 10.0_f32.powf(limits.threshold_db as f32 / 20.0))
+            {
+                self.restore(instance, book).map_err(|e| e.to_string())?;
+                return Ok(None);
+            }
+            self.gate = Gate::Latched;
+        }
+        let previous = book.saved.get_mut(instance);
+        // During a steady hold there is no reason to poll the volume control.
+        if previous
+            .as_ref()
+            .is_some_and(|s| same(limits.level(s.baseline), s.last))
+        {
+            return Ok(None);
+        }
+        let current = self.volume.read().map_err(|e| e.to_string())?;
+        if !(0.0..=1.0).contains(&current) {
+            return Err("Invalid volume reported by Windows".into());
+        }
+        if previous.as_ref().is_some_and(|s| !same(current, s.last)) {
+            book.forget(instance);
+            self.gate = Gate::Manual;
+            return Ok(None);
+        }
+        let base = previous.as_ref().map_or(current, |s| s.baseline);
+        let desired = limits.level(base);
+        if same(desired, current) {
+            return Ok(None);
+        }
+        if same(desired, base) {
+            self.restore(instance, book).map_err(|e| e.to_string())?;
+            return Ok(None);
+        }
+        if let Some(saved) = previous {
+            saved.previous = Some(saved.last);
+            saved.last = desired;
+            saved.timestamp = now();
+        } else {
+            book.saved.insert(
+                instance.into(),
+                Saved {
+                    group: self.group.clone(),
+                    baseline: base,
+                    last: desired,
+                    previous: None,
+                    timestamp: now(),
+                    name: self.name.clone(),
+                    token: recovery::next_token(),
+                },
+            );
+        }
+        book.dirty = true;
+        Ok(Some(Change {
+            channel: self,
+            instance,
+            expected: current,
+        }))
+    }
+
+    #[cfg(test)]
     fn drive(
         &mut self,
         instance: &str,
@@ -246,79 +419,8 @@ impl<V: Volume> Channel<V> {
         limits: Option<Limits>,
         peak: Option<f32>,
     ) -> Result<(), String> {
-        if matches!(self.gate, Gate::Pending) {
-            return Ok(());
-        }
-        let Some(limits) = limits.filter(|l| {
-            l.reduction.is_finite() && l.reduction > 0.0 && l.min.is_finite() && l.max.is_finite()
-        }) else {
-            return self.restore(instance, book).map_err(|e| e.to_string());
-        };
-        if matches!(self.gate, Gate::Manual) {
-            return Ok(());
-        }
-        if matches!(self.gate, Gate::Waiting) {
-            if limits.threshold_db > -80
-                && peak.is_none_or(|p| p < 10.0_f32.powf(limits.threshold_db as f32 / 20.0))
-            {
-                return self.restore(instance, book).map_err(|e| e.to_string());
-            }
-            self.gate = Gate::Latched;
-        }
-        let previous = book.saved.get(instance);
-        // During a steady hold there is no reason to poll the volume control.
-        if previous.is_some_and(|s| same(limits.level(s.baseline), s.last)) {
-            return Ok(());
-        }
-        let current = self.volume.read().map_err(|e| e.to_string())?;
-        if !(0.0..=1.0).contains(&current) {
-            return Err("Invalid volume reported by Windows".into());
-        }
-        if previous.is_some_and(|s| !same(current, s.last)) {
-            book.forget(instance);
-            self.gate = Gate::Manual;
-            return Ok(());
-        }
-        let base = previous.map_or(current, |s| s.baseline);
-        let desired = limits.level(base);
-        if same(desired, current) {
-            return Ok(());
-        }
-        if same(desired, base) {
-            return self.restore(instance, book).map_err(|e| e.to_string());
-        }
-        if previous.is_none() {
-            book.saved.insert(
-                instance.into(),
-                Saved {
-                    group: self.group.clone(),
-                    baseline: base,
-                    last: desired,
-                    timestamp: now(),
-                    name: self.name.clone(),
-                    token: recovery::next_token(),
-                },
-            );
-            // Save the baseline before the first write. Fail closed if storage
-            // is unavailable. Later fade steps share one flush per frame.
-            book.dirty = true;
-            if let Err(error) = book.flush() {
-                book.forget(instance);
-                return Err(format!("Cannot save original volume: {error}"));
-            }
-            if let Err(error) = self.volume.write(desired) {
-                book.forget(instance);
-                return Err(error.to_string());
-            }
-        } else {
-            self.volume.write(desired).map_err(|e| e.to_string())?;
-            if let Some(saved) = book.saved.get_mut(instance) {
-                saved.last = desired;
-                saved.timestamp = now();
-                book.dirty = true;
-            }
-        }
-        Ok(())
+        let change = self.stage(instance, book, limits, peak)?;
+        book.commit(change)
     }
 }
 
@@ -339,10 +441,11 @@ pub struct Mixer {
 impl Mixer {
     pub fn new(state_dir: &Path) -> Self {
         let journal = Journal::open(state_dir);
-        let warning = journal
-            .as_ref()
-            .err()
-            .map(|e| format!("Ducking disabled. Cannot read original volumes: {e}"));
+        let warning = journal.as_ref().err().map(|e| {
+            format!(
+                "Ducking disabled. Cannot read volumes.json ({e}). Quit cDuck, check the file and folder permissions, then reopen cDuck."
+            )
+        });
         Self {
             generation: None,
             bindings: HashMap::new(),
@@ -374,7 +477,9 @@ impl Mixer {
         let Some(book) = self.journal.as_mut() else {
             return;
         };
-        self.bindings.retain(|instance, binding| {
+        let mut ended = Vec::new();
+        let mut changes = Vec::new();
+        for (instance, binding) in &mut self.bindings {
             let meter = monitor
                 .playback
                 .get(binding.output)
@@ -388,20 +493,24 @@ impl Mixer {
                 && meter.is_none_or(|m| m.playback_ended())
             {
                 binding.channel.disconnect(instance, book);
-                return false;
+                ended.push(instance.clone());
+                continue;
             }
             // The display peak can include audio from before this duck began.
-            if let Err(error) =
-                binding
-                    .channel
-                    .drive(instance, book, limits, meter.and_then(|m| m.latest))
+            match binding
+                .channel
+                .stage(instance, book, limits, meter.and_then(|m| m.latest))
             {
-                self.warning = Some(format!("{} volume: {error}", binding.source));
+                Ok(Some(change)) => changes.push(change),
+                Ok(None) => {}
+                Err(error) => self.warning = Some(format!("{} volume: {error}", binding.source)),
             }
-            true
-        });
-        if let Err(error) = book.flush() {
-            self.warning = Some(format!("Volume recovery unavailable: {error}"));
+        }
+        if let Err(error) = book.commit(changes) {
+            self.warning = Some(error);
+        }
+        for id in ended {
+            self.bindings.remove(&id);
         }
     }
 

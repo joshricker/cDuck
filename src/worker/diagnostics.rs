@@ -43,7 +43,7 @@ impl Event {
 }
 
 // Friendly names can also come from a manually edited profile.
-fn label(name: &str) -> String {
+pub(super) fn label(name: &str) -> String {
     if name.starts_with("input:") || name.starts_with("output:") {
         return "Audio device".into();
     }

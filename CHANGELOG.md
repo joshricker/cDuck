@@ -1,5 +1,20 @@
 # cDuck changelog
 
+## 0.9.6 (unreleased)
+
+- Starting minimized leaves WebView2 unloaded until you open the window.
+  After 10 seconds in the tray, cDuck can release the window's browser
+  when no dialog or Undo is open. Trigger monitoring and tray controls
+  keep working.
+- cDuck restores volumes on a Windows sleep or shutdown request, then
+  rediscovers microphones, apps and outputs on resume. A long gap in
+  audio processing also prompts a fresh scan.
+- A fade now saves recovery information before changing the Windows
+  mixer. After an unexpected exit, restart cDuck to recover matching
+  sessions. Manual slider changes still take priority.
+- Added troubleshooting steps for device, settings and volume errors,
+  plus automatic Windows build and test checks on GitHub.
+
 ## 0.9.5
 
 This release includes all changes since v0.7.6. To upgrade from v0.7.x,

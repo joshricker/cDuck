@@ -28,4 +28,4 @@ body:
     attributes:
       label: Which versions of cDuck and Windows are you using?
       description: Look for the cDuck version in the title bar. Share what you know.
-      placeholder: cDuck 0.9.5 on Windows 11
+      placeholder: cDuck 0.9.6 on Windows 11
