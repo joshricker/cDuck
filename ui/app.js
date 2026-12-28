@@ -890,7 +890,11 @@ function outputSettings(draft) {
   const empty = help('Connect speakers or a headset to add a rule.');
   const rules = new Map((draft.outputRules || []).map(rule => [rule.id, rule]));
   const pair = outputPair(rules, changed);
-  section.append(summary, automatic, hint, pair.box, list, empty);
+  const options = element('div', 'output-options');
+  options.append(automatic, hint, pair.box);
+  const layout = element('div', 'output-layout');
+  layout.append(options, list, empty);
+  section.append(summary, layout);
   section.ontoggle = () => { if (section.open) summary.scrollIntoView({block: 'start'}); };
 
   // Keep each control bound to its endpoint while the device list changes.
@@ -938,9 +942,9 @@ function outputSettings(draft) {
     for (const rule of rules.values()) if (!online.has(rule.id)) names.set(rule.id, rule.name);
     let summaryText = 'No default output';
     hint.textContent = draft.outputSwitching
-      ? 'Choose what happens when the Windows default output changes. Save to apply the current output’s rule.'
-      : 'Turn on to set rules for each Windows output. Off keeps your current profile and ducking state.';
-    list.hidden = !draft.outputSwitching;
+      ? 'Set a rule for each Windows output. Saving applies the rule for the current default.'
+      : 'Follow the default Windows output. When off, cDuck keeps your profile and ducking state.';
+    list.hidden = !draft.outputSwitching || names.size === 0;
     pair.box.hidden = !draft.outputSwitching || names.size === 0;
     empty.hidden = !draft.outputSwitching || online.size > 0;
     for (const [id, view] of rows) {
@@ -988,13 +992,15 @@ function outputSettings(draft) {
 
 function shortcutSettings(draft, commit) {
   const section = element('div', 'shortcut-settings');
-  const controls = element('div', 'shortcut-controls');
-  controls.hidden = !draft.hotkey;
-  section.append(setting('Toggle ducking shortcut', draft.hotkey, on => {
+  const controls = element('fieldset', 'shortcut-controls');
+  controls.disabled = !draft.hotkey;
+  const title = element('div', 'settings-title');
+  title.append(icon('keyboard'), setting('Toggle ducking shortcut', draft.hotkey, on => {
     draft.hotkey = on;
-    controls.hidden = !on;
+    controls.disabled = !on;
     message('');
-  }), controls);
+  }));
+  section.append(title, controls);
   const reset = button('Reset', () => picker.choose(defaultToggleKey), 'text-button');
   reset.title = 'Reset to ' + shortcutName(defaultToggleKey);
   const picker = keyPicker('Ducking shortcut', () => draft.toggleKey, key => {
@@ -1037,11 +1043,14 @@ function preferences({enabled, moved, temporary, error}) {
   };
   let startup = enabled;
   let note = moved ? 'Another copy starts at sign-in. Save to use this copy instead.'
-    : 'Open cDuck when you sign in to this Windows account.';
+    : 'Open cDuck when you sign in to Windows.';
   if (temporary) note += ' Extract the ZIP to a permanent folder before enabling startup.';
   const option = (key, title, help) => setting(title, draft[key], on => { draft[key] = on; }, help);
-  const updates = element('label', 'field update-choice', 'Software updates');
+  const updates = element('label', 'update-choice');
+  const updateLabel = element('span', '', 'Software updates');
+  updateLabel.append(element('small', '', 'Automatic checks contact GitHub after launch and daily. You choose when to install.'));
   const mode = element('select');
+  mode.setAttribute('aria-label', 'Software updates');
   for (const [value, label] of [['manual', 'Manual only'], ['check', 'Check automatically'], ['download', 'Check and download']]) {
     const choice = element('option', '', label);
     choice.value = value;
@@ -1049,7 +1058,7 @@ function preferences({enabled, moved, temporary, error}) {
   }
   mode.value = draft.updates || 'check';
   mode.onchange = () => { draft.updates = mode.value; };
-  updates.append(mode, element('small', '', 'Automatic checks contact GitHub after launch and daily. You choose when to install and restart.'));
+  updates.append(icon('update'), updateLabel, mode);
   const commit = action('Save', () => {
     const problem = draft.hotkey && toggleProblem(draft.toggleKey);
     if (problem) return message(problem);
@@ -1070,17 +1079,21 @@ function preferences({enabled, moved, temporary, error}) {
   window.cduckCueResult = problem => {
     if ($('popup').open && commit.isConnected) message(problem || '');
   };
-  dialog('Settings', [
+  const general = element('div', 'window-settings');
+  const title = element('h3', 'settings-title');
+  title.append(icon('app'), document.createTextNode('Window and startup'));
+  general.append(title,
     setting('Start with Windows', startup, on => { startup = on; }, error || note, !!error),
-    option('startMinimized', 'Start minimized', 'Open in the system tray without showing the window.'),
-    outputSettings(draft),
-    shortcutSettings(draft, commit),
-    option('closeToTray', 'Close to system tray', 'Keep cDuck running when the window closes.'),
+    option('startMinimized', 'Start minimized', 'Open directly in the system tray.'),
+    option('closeToTray', 'Close to system tray'),
     option('minimizeToTray', 'Minimize to system tray'),
-    option('lightTheme', 'Light theme', 'Use lighter panels and controls in every profile.'),
-    updates,
-    help('© 2026 Codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
-      + 'There is no warranty. See LICENSE and WEBVIEW2-EXCEPTION.txt for the terms.')
+    option('lightTheme', 'Light theme'));
+  const grid = element('div', 'preferences');
+  grid.append(general, shortcutSettings(draft, commit), updates, outputSettings(draft));
+  dialog('Settings', [
+    grid,
+    element('small', 'license-note', '© 2026 Codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
+      + 'No warranty. See LICENSE and WEBVIEW2-EXCEPTION.txt.')
   ], [
     button('Quit cDuck', () => send('quit'), 'danger'),
     cancel(),

@@ -6,14 +6,17 @@ and a game the target. Either side of the conversation will lower the game.
 
 [First call](#get-started) · [Discord](#discord-audio-isolation) ·
 [Microphone](#if-the-microphone-stays-silent) · [Push to talk](#use-push-to-talk) ·
-[Shortcut and sounds](#ducking-shortcut-and-sounds) · [Profiles](#profiles-triggers-and-targets) · [Volume](#volume-and-timing) ·
+[Settings](#settings) · [Shortcut and sounds](#ducking-shortcut-and-sounds) · [Profiles](#profiles-triggers-and-targets) · [Volume](#volume-and-timing) ·
 [Recovery](#volume-recovery) · [Output devices](#output-devices) · [Window and tray](#window-and-tray) ·
 [Diagnostics](#live-diagnostics) · [Startup](#start-with-windows) · [Updates](#updates) ·
 [Privacy](#privacy-and-local-data)
 
 ## Get started
 
-On a fresh v0.9.0 installation, quick setup lets you choose Discord and
+This guide shows v0.9.5 with sample apps and devices. For the current
+Windows download, see the [v0.7.6 guide](https://github.com/joshricker/cDuck/blob/v0.7.6/docs/GUIDE.md).
+
+Starting in v0.9.0, quick setup lets you choose Discord and
 microphone triggers, set a reduction and decide whether to lower all other
 apps. Choose **Use defaults** to skip it. If you already have a settings
 file, cDuck opens your saved profile directly.
@@ -44,7 +47,7 @@ meters and ducking controls in view. Use **Expand window** to bring the
 targets and timing controls back. The compact layout lasts until you expand
 or quit. For lighter colors, turn on **Light theme** in Settings and save.
 
-![Compact window in the light theme with Discord and microphone meters](images/compact.png)
+<img src="images/compact.png" width="430" alt="Compact window in the light theme with Discord and microphone meters">
 
 Right-click the tray icon and open **Profiles** to switch without bringing
 up the window. A check mark identifies the current profile. The regular
@@ -159,12 +162,23 @@ ducking shortcut. cDuck checks only the configured key and its required
 modifiers while ducking is enabled. It leaves the key available to other
 apps and does not change your Discord settings or control your microphone.
 
+## Settings
+
+Click the gear in the main window. In v0.9.5 the wider **Settings**
+window puts startup, tray and theme options on the left and the shortcut
+and sound previews on the right. **Software updates** and **Output
+devices** span the full width below them. These settings apply across
+profiles. Click **Save** to apply changes or **Cancel** to discard them.
+
+![Settings in the light theme with Ctrl+Shift+D, Glass sound previews and the update mode visible](images/settings.png)
+
 ## Ducking shortcut and sounds
 
 Starting in v0.9.1, open **Settings → Toggle ducking shortcut → Change key**.
 Press and release a combination such as **Ctrl+Alt+D**, or a function key
 such as **F9**, then click **Save**. **Esc** cancels key assignment.
-**Reset** selects **Ctrl+Shift+D** again.
+**Reset** selects **Ctrl+Shift+D** again. If the shortcut is off, you
+can still see your saved key and sound. Turn it on to edit them.
 
 The shortcut works across profiles, including while cDuck is in the tray.
 Windows reserves F12. If Windows rejects a new shortcut or a profile uses
@@ -207,9 +221,11 @@ This step is optional. You can leave working rules as they are.
 2. Select your speakers as the Windows output. When cDuck shows the new
    default, click **Use current** next to **Speakers**. Repeat for **Headset**.
    You can also choose each device from its list.
-3. Check the actions below the lists and click **Save**. New rules pause
+3. Check the actions beside the lists and click **Save**. New rules pause
    ducking on speakers and enable it on the headset. First-time assignments
    keep any actions you already set for those devices.
+
+![Output devices with Desktop Speakers set to pause ducking and USB Headset set to enable the Gaming profile](images/outputs.png)
 
 **Swap devices** exchanges the two assignments. Actions and profiles move
 with their roles. Choosing **Not assigned** removes that role's rule.
@@ -324,7 +340,7 @@ In v0.8.0 or later, click **Diagnostics** in the top bar. The banner shows
 what's lowering your volume and by how much. Try **Clear history**, play a
 game during a quiet call, then have a friend speak. Watch which trigger fires.
 
-![Sample activity showing Discord crossing its threshold and the game volume dropping](images/diagnostics.png)
+![Live diagnostics showing the microphone falling quiet, then Discord crossing its threshold and triggering an 80% reduction](images/diagnostics.png)
 
 | Tab | What to look for |
 | --- | --- |

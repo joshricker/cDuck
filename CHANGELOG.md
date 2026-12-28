@@ -1,5 +1,15 @@
 # cDuck changelog
 
+## 0.9.5 (unreleased)
+
+- Widened **Settings** and put window options beside the ducking shortcut
+  and sound previews. The saved key and sound remain visible when the
+  shortcut is off.
+- **Output devices** now shows device assignments beside their actions.
+  **Save** and **Cancel** stay visible when the device list needs scrolling.
+- Refreshed the README and user guide with new screenshots, including
+  the light theme, output rules and shortcut sounds.
+
 ## 0.9.4 (unreleased)
 
 - Added optional **Assign speakers and headset** controls under **Settings →

@@ -226,9 +226,8 @@ dialog::backdrop { background: #080a0dcc }
 .setting:has(:disabled) small { color: #ffb7af }
 .field input { flex: 1 }
 .field select { width: 45% }
-.field.mic-device, .field.update-choice { flex-direction: column; align-items: stretch; gap: 6px }
-.mic-device select, .update-choice select { width: 100%; text-overflow: ellipsis }
-.update-choice { padding-top: 14px; border-top: 1px solid var(--edge) }
+.field.mic-device { flex-direction: column; align-items: stretch; gap: 6px }
+.mic-device select { width: 100%; text-overflow: ellipsis }
 input[type="text"], input[type="number"], select { min-height: 35px; background: var(--inset); font-weight: 400 }
 .picker { display: flex; flex-direction: column; gap: 5px }
 .picker button { justify-content: flex-start; padding: 8px 11px; min-height: 42px; white-space: normal;
@@ -243,16 +242,38 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .key-binding output { color: var(--gold); font-weight: 600; overflow-wrap: anywhere }
 .key-binding button { flex: none }
 .key-binding button.listening { border-color: var(--gold); color: var(--gold) }
-.output-devices, .shortcut-settings { padding: 13px; background: var(--inset); border: 1px solid var(--edge); border-radius: 10px }
+/* Only Settings uses the wide layout. Keep the title, errors and actions
+   outside the scrolling content when there are many playback devices. */
+#popup:has(.preferences) { width: min(924px, 96vw); max-height: 95vh; gap: 15px }
+#popup:has(.preferences) #content { gap: 12px }
+#popup:has(.preferences) #actions .primary { min-width: 84px }
+.preferences { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+.preferences > * { padding: 15px; background: var(--inset); border: 1px solid var(--edge); border-radius: 10px }
+.settings-title, .update-choice { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600 }
+.settings-title svg, .update-choice svg { color: var(--gold) }
+.settings-title .setting { flex: 1; font-size: inherit }
+.window-settings > .setting { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--edge) }
+.update-choice { grid-column: 1 / -1 }
+.update-choice span { flex: 1 }
+.update-choice small { margin-top: 2px; font-weight: 400 }
+.update-choice select { font-size: 14px }
+.preferences select { background: var(--panel); text-overflow: ellipsis }
+.output-devices { grid-column: 1 / -1 }
 .output-devices > summary { display: flex; align-items: center; cursor: pointer; gap: 10px; padding: 13px; margin: -13px;
-  border-radius: inherit; scroll-margin-top: 4px }
+  border-radius: inherit; scroll-margin-top: 6px; font-size: 15px; font-weight: 600 }
+.output-devices small { font-weight: 400 }
 .output-devices > summary:hover { background: var(--soft) }
 .output-devices > summary span { flex: 1; min-width: 0 }
 .output-devices > summary small { margin-top: 2px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
 .output-devices > summary svg:first-child, .output-devices:has(input:checked) .rule-count { color: var(--gold) }
 .output-devices > summary svg:last-child { color: var(--muted) }
 .output-devices[open] > summary svg:last-child { transform: rotate(180deg) }
-.output-devices .setting { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--edge) }
+.output-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 14px;
+  padding-top: 14px; border-top: 1px solid var(--edge) }
+.output-layout:has(.output-list:not([hidden])) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px }
+.output-options .setting { font-weight: 500 }
+.output-list { position: relative }
+.output-list::before { content: ""; position: absolute; inset: 0 auto 0 -15px; border-left: 1px solid var(--edge) }
 .output-devices p { margin-top: 7px }
 .output-pair { margin-top: 10px }
 .output-pair > summary { color: var(--gold); font-size: 13px; font-weight: 600; cursor: pointer; padding: 3px 0 }
@@ -263,12 +284,16 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .pair-field button, .output-pair > button { color: var(--gold); font-size: 12px; min-height: 27px }
 .output-pair > button { margin: 6px 0 0 -7px }
 .pair-notice { margin-top: 7px; line-height: 1.5 }
-.output-device { display: grid; align-items: baseline; grid-template-columns: minmax(0, 1fr) auto; gap: 7px;
-  padding-top: 11px; margin-top: 11px; border-top: 1px solid var(--edge) }
+.output-device { display: grid; align-items: baseline; grid-template-columns: minmax(0, 1fr) auto; gap: 7px }
+.output-device + .output-device { padding-top: 11px; margin-top: 11px; border-top: 1px solid var(--edge) }
 .output-device span { overflow-wrap: anywhere; font-weight: 550; font-size: 13px }
 .output-device.current small { font-weight: 600; color: var(--aqua) }
 .output-device select { grid-column: 1 / -1; width: 100%; background: var(--panel); text-overflow: ellipsis }
-.shortcut-controls:not([hidden]) { display: grid; gap: 10px; margin-top: 10px }
+.shortcut-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px;
+  min-width: 0; margin: 10px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--edge) }
+.shortcut-controls:disabled { opacity: .65 }
+.shortcut-controls:disabled .setting small { color: var(--muted) }
+.shortcut-controls:disabled select { cursor: default }
 .shortcut-controls .key-binding { gap: 6px }
 .shortcut-controls output { flex: 1; min-width: 0 }
 .shortcut-controls .setting { border-top: 1px solid var(--edge); padding-top: 10px }
@@ -277,6 +302,22 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .cue-preview button { flex: 1; padding: 0 6px }
 .cue-preview svg { width: 13px; height: 13px; fill: currentColor; color: var(--gold) }
 .cue-preview button:first-child svg { color: var(--aqua) }
+@media (max-height: 685px), (max-width: 850px) {
+  #popup:has(.preferences) { padding: 14px; gap: 11px }
+  #popup:has(.preferences) #content { gap: 8px }
+  .preferences { gap: 10px }
+  .preferences > * { padding: 9px 12px }
+  .output-devices > summary { padding: 9px 12px; margin: -9px -12px }
+  .window-settings > .setting { margin-top: 7px; padding-top: 7px }
+  .shortcut-controls { gap: 9px }
+  .update-choice select { padding-inline: 6px }
+}
+@media (max-width: 739px) {
+  .preferences, .output-layout:has(.output-list:not([hidden])) { grid-template-columns: minmax(0, 1fr); gap: 12px }
+  .output-list::before { display: none }
+  .update-choice { flex-wrap: wrap }
+  .update-choice select { width: 100% }
+}
 .mouse-keys { display: flex; gap: 7px }
 .mouse-keys button { flex: 1; padding: 0 5px }
 .mouse-keys button[aria-pressed="true"] { border-color: #947a3e; color: var(--gold); background: #2b2923 }

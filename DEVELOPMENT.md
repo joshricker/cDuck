@@ -145,6 +145,14 @@ the key. Disable the sounds and restart to check that the key still works
 silently and that the style is remembered. Check that the tray switch and
 push to talk remain silent too.
 
+### Settings layout
+
+Check both themes at 1080×746 and 800×600. The default Settings view
+should fit without scrolling. Disable the shortcut and check that its
+saved key and sound stay visible but inactive. Expand **Output devices**
+with several long names. Check that **Save** and **Cancel** stay visible
+as you scroll and that opening a trigger still shows the smaller dialog.
+
 ### Output switching
 
 With two outputs connected, verify **Automatic switching** starts off.
