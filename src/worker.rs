@@ -1,0 +1,362 @@
+//! Bridge between the desktop and Core Audio. All COM objects are created,
+//! polled and released on one thread, independently of the window event loop.
+use crate::{
+    audio::Monitor,
+    config::{self, DEFAULT_INPUT, Settings},
+    engine::Controller,
+    trigger::Detector,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    io,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, mpsc},
+    thread,
+    time::{Duration, Instant},
+};
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+enum Command {
+    Enable { enabled: bool },
+    Save { settings: Settings },
+    Test,
+}
+
+type Snapshot = Arc<Mutex<Value>>;
+
+pub struct Worker {
+    pub settings: Settings,
+    pub enabled: bool,
+    dir: PathBuf,
+    frame: Snapshot,
+    sender: Option<mpsc::Sender<Command>>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl Worker {
+    pub fn send(&mut self, message: &str) -> Result<(), String> {
+        let command: Command = serde_json::from_str(message).map_err(|e| e.to_string())?;
+        if let Command::Save { settings } = &command {
+            settings
+                .save(&self.dir)
+                .map_err(|e| format!("Unable to save settings. {e}"))?;
+            self.settings = settings.clone();
+        }
+        let enable = match &command {
+            Command::Enable { enabled } => Some(*enabled),
+            _ => None,
+        };
+        self.sender
+            .as_ref()
+            .unwrap()
+            .send(command)
+            .map_err(|_| "Audio thread stopped. Restart cDuck.".to_string())?;
+        if let Some(enabled) = enable {
+            self.enabled = enabled;
+        }
+        Ok(())
+    }
+
+    pub fn frame(&self) -> Value {
+        let mut data = self.frame.lock().unwrap().clone();
+        if self.handle.as_ref().is_some_and(|h| h.is_finished()) {
+            data["error"] = "Audio thread stopped. Restart cDuck.".into();
+            data["enabled"] = false.into();
+        }
+        data
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.sender.take();
+        if let Some(thread) = self.handle.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+pub fn start() -> io::Result<Worker> {
+    start_in(config::state_dir()?)
+}
+
+fn start_in(dir: PathBuf) -> io::Result<Worker> {
+    let settings = Settings::load(&dir).map_err(|e| {
+        io::Error::new(
+            e.kind(),
+            format!("Check {}. {e}", dir.join("settings.json").display()),
+        )
+    })?;
+    let frame = Arc::new(Mutex::new(
+        json!({"enabled":false, "sources":[], "firing":[]}),
+    ));
+    let (sender, receiver) = mpsc::channel();
+    let (ready, initial) = mpsc::sync_channel(1);
+    let snapshot = frame.clone();
+    let path = dir.clone();
+    let config = settings.clone();
+    let handle = thread::Builder::new()
+        .name("cDuck audio".into())
+        .spawn(move || match open_controller(&path) {
+            Ok(controller) => {
+                if ready.send(Ok(())).is_ok() {
+                    listen(controller, config, receiver, snapshot);
+                }
+            }
+            Err(e) => {
+                let _ = ready.send(Err(e));
+            }
+        })?;
+    let worker = Worker {
+        settings,
+        dir,
+        enabled: false,
+        frame,
+        sender: Some(sender),
+        handle: Some(handle),
+    };
+    initial.recv().map_err(io::Error::other)??;
+    Ok(worker)
+}
+
+fn open_controller(path: &Path) -> io::Result<Controller> {
+    windows::core::init_mta().map_err(io::Error::other)?;
+    Controller::new(path)
+}
+
+#[derive(Default)]
+struct Playback {
+    enabled: bool,
+    test_until: Option<Instant>,
+    reduction: f32,
+}
+
+impl Playback {
+    fn testing(&self, now: Instant) -> bool {
+        self.test_until.is_some_and(|end| now < end)
+    }
+
+    fn command(&mut self, command: Command, settings: &mut Settings, now: Instant) -> bool {
+        // Return true when the old profile's volumes must be restored now.
+        match command {
+            Command::Enable { enabled } => {
+                self.enabled = enabled;
+                if !enabled {
+                    self.test_until = None;
+                }
+                !enabled
+            }
+            Command::Test => {
+                self.test_until = Some(now + Duration::from_secs(2));
+                false
+            }
+            Command::Save { settings: next } => {
+                let switch = next.active != settings.active
+                    || next.profile().name != settings.profile().name;
+                *settings = next;
+                if switch {
+                    self.test_until = None;
+                }
+                switch
+            }
+        }
+    }
+}
+
+fn listen(
+    mut control: Controller,
+    mut settings: Settings,
+    receiver: mpsc::Receiver<Command>,
+    frame: Snapshot,
+) {
+    let mut monitor = Monitor::default();
+    let mut detector = Detector::default();
+    let mut state = Playback::default();
+    let mut scan = Instant::now();
+    let mut publish = scan;
+    loop {
+        let rescan = Instant::now() >= scan;
+        if rescan {
+            if let Err(e) = monitor.rescan() {
+                monitor
+                    .warnings
+                    .push(format!("Windows audio unavailable, retrying. {e}"));
+            }
+            scan = Instant::now() + Duration::from_secs(1);
+        }
+        monitor.sample();
+        let now = Instant::now();
+        let profile = settings.profile();
+        detector.tick(profile, &monitor, now);
+        let testing = state.testing(now);
+        if state.enabled || testing || state.reduction > 0.0 {
+            // After a manual test, finish the normal hold and release even if
+            // the master switch is off. Ignore real triggers in that case.
+            let signals = if state.enabled {
+                detector.firing.as_slice()
+            } else {
+                &[]
+            };
+            state.reduction = control.tick(profile, &monitor, signals, now, testing);
+        } else if rescan {
+            control.reset(&monitor);
+        }
+        if now >= publish {
+            let mut warnings = monitor.warnings.clone();
+            warnings.extend(control.warning());
+            for device in &monitor.playback {
+                if let Err(e) = &device.sessions {
+                    warnings.push(format!("{} unavailable. {e}", device.name));
+                }
+            }
+            let data = json!({
+                "enabled":state.enabled, "testing":testing, "ducking":state.reduction > 0.0,
+                "reduction":state.reduction * 100.0, "error":warnings.join(" "),
+                "sources":sources(&monitor), "firing":detector.firing,
+            });
+            *frame.lock().unwrap() = data;
+            monitor.reset_peaks();
+            publish = now + Duration::from_millis(100);
+        }
+        match receiver.recv_timeout(Duration::from_millis(10)) {
+            Ok(command) => {
+                if let Command::Save { settings: next } = &command
+                    && (settings.profile().triggers != next.profile().triggers
+                        || settings.profile().confirm_ms != next.profile().confirm_ms)
+                {
+                    detector = Detector::default();
+                }
+                publish = Instant::now();
+                if state.command(command, &mut settings, publish) {
+                    control.reset(&monitor);
+                    state.reduction = 0.0;
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    control.reset(&monitor);
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Source {
+    id: String,
+    name: String,
+    kind: &'static str,
+    count: usize,
+    active: bool,
+    peak_db: Option<f32>,
+    volume: Option<f32>,
+}
+
+impl Source {
+    fn add(&mut self, peak: Option<f32>, volume: Option<f32>, active: bool) {
+        self.count += 1;
+        if let Some(peak) = peak {
+            let db = 20.0 * peak.max(0.0001).log10();
+            self.peak_db = Some(self.peak_db.unwrap_or(-80.0).max(db));
+        }
+        // Windows can retain an idle session after leaving a call. Prefer
+        // the sliders on live sessions, independent of enumeration order.
+        if active && !self.active {
+            self.volume = None;
+            self.active = true;
+        }
+        if let Some(volume) = volume
+            && self.active == active
+        {
+            self.volume = Some(self.volume.unwrap_or(0.0).max(volume * 100.0));
+        }
+    }
+}
+
+fn sources(monitor: &Monitor) -> Vec<Source> {
+    let mut groups = BTreeMap::new();
+    for meter in monitor.sources() {
+        let mut add = |id: &str| {
+            let source = groups.entry(id.to_owned()).or_insert_with(|| Source {
+                id: id.to_owned(),
+                name: meter.name.clone(),
+                kind: if id.starts_with("input:") {
+                    "input"
+                } else {
+                    "app"
+                },
+                count: 0,
+                active: false,
+                peak_db: None,
+                volume: None,
+            });
+            source.add(meter.peak, meter.volume(), meter.active());
+        };
+        add(&meter.id);
+        if meter.id == monitor.default_input {
+            add(DEFAULT_INPUT);
+        }
+    }
+    groups.into_values().collect()
+}
+
+#[cfg(test)]
+mod reconnect;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn meter_combines_sessions_without_hiding_an_unavailable_reading() {
+        let mut source = Source {
+            id: "app:discord.exe".into(),
+            name: "Discord.exe".into(),
+            kind: "app",
+            count: 0,
+            active: false,
+            peak_db: None,
+            volume: None,
+        };
+        source.add(None, None, false);
+        assert_eq!(source.peak_db, None);
+        source.add(Some(0.0), Some(0.8), false);
+        assert_eq!(source.peak_db, Some(-80.0));
+        source.add(Some(0.1), Some(0.75), true);
+        source.add(Some(0.01), Some(1.0), false);
+        let json = serde_json::to_value(source).unwrap();
+        assert_eq!(json["count"], 4);
+        assert_eq!(json["peakDb"], -20.0);
+        assert_eq!(json["volume"], 75.0);
+    }
+
+    #[test]
+    fn test_expires_and_pause_cancels_it_immediately() {
+        let mut state = Playback::default();
+        let mut settings = Settings::default();
+        let now = Instant::now();
+        assert!(!state.command(Command::Test, &mut settings, now));
+        assert!(state.testing(now));
+        assert!(!state.enabled);
+        assert!(!state.testing(now + Duration::from_secs(2)));
+        assert!(state.command(Command::Enable { enabled: false }, &mut settings, now));
+        assert!(!state.testing(now));
+    }
+
+    #[test]
+    fn switching_profiles_stops_a_test_before_it_can_duck_new_targets() {
+        let mut state = Playback::default();
+        let mut settings = Settings::default();
+        let now = Instant::now();
+        state.command(Command::Test, &mut settings, now);
+        let mut next = settings.clone();
+        next.profiles.push(next.profile().clone());
+        next.active = 1;
+        let command = serde_json::from_value(json!({"type":"save", "settings":next})).unwrap();
+        assert!(state.command(command, &mut settings, now));
+        assert!(!state.testing(now));
+        assert_eq!(settings.active, 1);
+    }
+}

@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 struct Gate {
     smoothed: f32,
     above_since: Option<Instant>,
+    confirmed: bool,
 }
 
 impl Gate {
@@ -31,19 +32,17 @@ impl Gate {
         };
         self.smoothed += (peak - self.smoothed) * weight;
         let threshold = 10_f32.powf((trigger.threshold_db - trigger.gain_db) as f32 / 20.0);
-        // A decaying average after a single click must not satisfy confirmation.
+        // Until a loud sample confirms the trigger, a quiet sample always
+        // cancels it, even if polling was delayed past the confirmation time.
         let confirm = Duration::from_millis(confirm_ms.into());
-        if self.smoothed < threshold
-            || (peak < threshold
-                && self
-                    .above_since
-                    .is_none_or(|start| now.duration_since(start) <= confirm))
-        {
+        if self.smoothed < threshold || (!self.confirmed && peak < threshold) {
             self.above_since = None;
+            self.confirmed = false;
             return false;
         }
         let start = *self.above_since.get_or_insert(now);
-        now.duration_since(start) >= confirm
+        self.confirmed = now.duration_since(start) >= confirm;
+        self.confirmed
     }
 }
 
@@ -127,6 +126,20 @@ mod tests {
             Some(0.2)
         );
         assert_eq!(peak_for(DEFAULT_INPUT, "", inputs.into_iter()), None);
+    }
+
+    #[test]
+    fn delayed_quiet_sample_cannot_confirm_a_click() {
+        let mut gate = Gate::default();
+        let t = Settings::default().profile().triggers[0].clone();
+        let start = Instant::now();
+        let ms = Duration::from_millis;
+        assert!(!gate.update(&t, Some(1.0), ms(15), start, 40));
+        assert!(!gate.update(&t, Some(0.0), ms(45), start + ms(45), 40));
+        assert!(!gate.update(&t, Some(1.0), ms(15), start + ms(60), 40));
+        assert!(gate.update(&t, Some(1.0), ms(40), start + ms(100), 40));
+        // Once confirmed, normal smoothing still bridges brief gaps.
+        assert!(gate.update(&t, Some(0.0), ms(15), start + ms(115), 40));
     }
 
     #[test]

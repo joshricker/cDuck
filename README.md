@@ -1,13 +1,51 @@
 # cDuck
 
-cDuck is a Windows audio ducker in development. The goal is to lower games and music
-when you or someone in voice chat speaks, then restore the previous volume.
+**cDuck v0.5.0** lowers games and music when your microphone or a voice chat
+app gets loud, then returns each app to its previous volume. It reads peak
+levels from Windows without recording audio. Any sound above the threshold
+can trigger it, including Discord notifications.
 
-**Version 0.4.0 supports automatic ducking.** The default console view is
-read-only. Use `--duck` to enable volume control. cDuck reads peak levels
-without recording audio. All sound can trigger it, including Discord notifications.
+## Try it
 
-## Run it
+1. If you have the ZIP, extract it first. Run **cDuck.exe** on the Windows PC
+   where you listen to your games and calls. The window uses the
+   [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+   Ducking starts off.
+2. Play a video or some music. Look for the app in **Targets**. The default
+   **All except triggers** mode includes new playback apps automatically.
+   Use **Exclusions** for apps that should always keep their volume, or choose
+   **Selected apps** and **Add target** to lower only specific apps.
+3. Click **Test for 2s**. This lowers eligible apps even with the switch off,
+   then runs the normal hold and fade back. The default 60% reduction takes
+   a Windows mixer slider from 80% to 32% and back.
+4. Join a call. Check the Discord and microphone meters in **Triggers**.
+   Drag each yellow marker above the background noise and below normal speech.
+   Turn on **Ducking**. Either trigger can lower the other apps.
+
+Press **Ctrl+Shift+D** to toggle ducking from any app. Closing the window sends
+cDuck to the tray by default. Click its tray icon or open the executable again
+to bring it back. Choose **Quit cDuck** in Settings or the tray menu to exit.
+Settings also controls the keyboard shortcut and window behavior.
+
+## Customize it
+
+Use the **Default** menu beside the duck to create, duplicate, rename, switch
+or delete profiles. Changes save locally in `%APPDATA%\cDuck\settings.json`.
+Each profile has its own triggers, target mode, exclusions and response curve.
+
+- **Triggers** watch every matching session for each executable, including new
+  process IDs after a restart. Add a running app or enter its executable name.
+  The default microphone follows the Windows communications input. You can
+  also pick a specific input. The sliders icon on each row opens detection
+  gain, smoothing and a custom reduction for that trigger.
+- **Targets** can have individual minimum and maximum mixer levels while
+  ducked. The floor never turns up a quiet app. An optional target threshold
+  delays the change until that app makes sound above the chosen level.
+- **Ducking response** controls how far and how quickly levels move. Choose
+  **Advanced** for a smooth, linear or fast fade and a trigger delay that
+  helps filter out brief sounds.
+
+## Build from source
 
 Use Windows with [stable Rust](https://rust-lang.org/tools/install/) and the
 [C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
@@ -18,26 +56,30 @@ VS Code, choose **Terminal → New Terminal**, and run
 cargo run
 ```
 
-Cargo downloads dependencies on the first build. Press **Q** or **Esc** to exit.
-Use the **Up** and **Down** arrows to scroll if the list is longer than the window.
+Cargo downloads dependencies on the first build. The release executable embeds
+the window, artwork and tray icon. The other files in the build folder can stay
+on the development PC.
 
 | Command | Result |
 | --- | --- |
-| `cargo run` | Live meters in the terminal |
+| `cargo run` | Open the desktop window |
 | `cargo run -- --once` | One text snapshot, then exit |
 | `cargo run -- --watch` | Continuous output even when using a pipe |
 | `cargo run -- --settings` | Create a settings file if needed and print its location |
 | `cargo run -- --duck` | Start ducking in an interactive terminal. Press Q to restore and exit |
 | `cargo build --release` | Build `target\release\cDuck.exe` for Windows |
+| `.\tools\package.ps1` | Build an x64 ZIP in `target` with the Visual C++ runtime linked into the app |
 
-When input or output is redirected, cDuck defaults to one plain-text snapshot.
+For the interactive console, press **Q** or **Esc** to exit and use the
+**Up** and **Down** arrows to scroll. Quit the desktop app before using
+`--duck`. Only one controller runs per Windows session.
 
 ## Saved triggers
 
 The default profile watches every Discord.exe session and the Windows default
 communications microphone. The status shows which sources cross their thresholds.
-The settings file lives in `%APPDATA%\cDuck\settings.json`. Use `--settings`
-to generate it, edit the file, then restart cDuck. Use the IDs printed by
+For manual configuration, quit cDuck, use `--settings`
+to create the file, edit it, then restart cDuck. Use the IDs printed by
 `--once` for other apps or a particular microphone. `input:default` follows the
 current communications device. The default trigger requires about 40 ms above
 −38 dBFS, with 30 ms smoothing and no extra gain.
@@ -62,20 +104,25 @@ launch. Check the Windows mixer after a forced shutdown, especially mid-fade.
 ## Read the meters
 
 The bars show the loudest sampled peak in roughly the last 100 milliseconds.
-The scale runs from −60 to 0 dBFS. A value closer to zero means louder audio.
-**Silent** means Windows reported zero. **n/a** means the meter couldn't provide
-a reading. An **active** stream can still be silent.
+The desktop scale runs from −80 to 0 dBFS and the console starts at −60.
+A value closer to zero means louder audio.
+**Silent** means the peak is at or below the display range. **N/A** means the
+meter couldn't provide a reading. **Idle** means no session for that app is
+currently active. For apps with several sessions the target row shows the
+highest active mixer level, falling back to idle sessions when necessary.
 
 Windows may only update a microphone meter while an app is using the input.
 Test it during a call. The level alone can't tell you if Discord is transmitting.
 
 ## Check a voice call
 
-1. Start cDuck. Play and pause a video on the same PC. Watch the browser meter.
-2. Join a Discord voice channel. Watch Discord's meters when someone else speaks,
-   then watch the microphone when you speak.
-3. Leave and rejoin the channel. Restart Discord and join again. Keep cDuck open
-   and check that the meter responds each time someone speaks.
+1. With ducking enabled, play music and join a Discord voice channel.
+2. Have someone else speak, then speak yourself. The music should get quieter
+   each time. Discord should stay at its original volume.
+3. Leave and rejoin the channel, then fully quit Discord and reopen it. Keep
+   cDuck running and check that both triggers work without selecting them again.
+4. Open another playback app mid-call in **All except triggers** mode. Check
+   that it ducks too. Pause ducking and check the original volumes return.
 
 cDuck scans for devices and sessions about once a second. One app can have
 several sessions. Its process ID (PID) can change after a restart. An old session
@@ -90,6 +137,9 @@ headset and games, run the release executable on the PC where you use them.
 | File | Purpose |
 | --- | --- |
 | `src/main.rs` | Handles command-line options and schedules meter updates. |
+| `src/desktop.rs` | Hosts the embedded window, tray icon and keyboard shortcut. |
+| `src/worker.rs` | Runs the audio engine independently of the window. |
+| `ui/` | Contains the interface, styles and duck artwork. |
 | `src/audio.rs` | Finds devices and app sessions and reads Windows peak meters. |
 | `src/config.rs` | Saves and checks settings and profiles. |
 | `src/trigger.rs` | Matches sessions to triggers and checks their levels. |
@@ -100,5 +150,9 @@ headset and games, run the release executable on the PC where you use them.
 | `Cargo.lock` | Records the exact dependency versions used for this build. |
 | `.gitignore` | Keeps generated files in `target/` out of Git. |
 
-Run `cargo test` to check process naming, meters and display, `cargo fmt --check` to check formatting,
-and `cargo clippy --all-targets -- -D warnings` to check for common Rust mistakes.
+Run `cargo test --locked`, `cargo fmt --check` and
+`cargo clippy --locked --all-targets -- -D warnings` for the automated checks.
+With cDuck closed and a Windows playback device available, run
+`cargo test --locked -- --ignored --test-threads=1` for the live mixer tests.
+They use private, silent sessions and a test process that reconnects and
+restarts. A real Discord call and microphone still need a separate check.

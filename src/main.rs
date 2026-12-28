@@ -1,7 +1,11 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 #[cfg(windows)]
 mod audio;
 #[cfg(windows)]
 mod config;
+#[cfg(windows)]
+mod desktop;
 #[cfg(windows)]
 mod display;
 #[cfg(windows)]
@@ -10,17 +14,40 @@ mod engine;
 mod mixer;
 #[cfg(windows)]
 mod trigger;
+#[cfg(windows)]
+mod worker;
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
     use std::io::{self, IsTerminal};
     use std::process::ExitCode;
 
-    let terminal = io::stdout().is_terminal() && io::stdin().is_terminal();
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        use windows::{
+            Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW},
+            core::{HSTRING, w},
+        };
+        if let Err(error) = desktop::run() {
+            let text = HSTRING::from(format!("Could not start cDuck.\n\n{error}"));
+            // SAFETY: Both strings are valid for the duration of the modal dialog.
+            unsafe { MessageBoxW(None, &text, w!("cDuck"), MB_OK | MB_ICONERROR) };
+            return ExitCode::FAILURE;
+        }
+        return ExitCode::SUCCESS;
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+        // SAFETY: The release GUI has no console by default. Reuse the
+        // invoking terminal only when a command-line option was requested.
+        unsafe {
+            let _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
+    let terminal = io::stdout().is_terminal() && io::stdin().is_terminal();
     let duck = args == ["--duck"];
     let live = match args.as_slice() {
-        [] => terminal,
         [arg] if arg == "--duck" && terminal => true,
         [arg] if arg == "--duck" => {
             eprintln!("Use --duck in an interactive terminal so you can exit with Q.");
@@ -39,8 +66,9 @@ fn main() -> std::process::ExitCode {
         }
         [arg] if arg == "--help" || arg == "-h" => {
             println!("cDuck {} | Windows audio ducker", env!("CARGO_PKG_VERSION"));
-            println!("  --once    Print one snapshot and exit (default when redirected)");
-            println!("  --watch   Refresh until stopped (default in a terminal)");
+            println!("  No arguments open the desktop window");
+            println!("  --once    Print one snapshot and exit");
+            println!("  --watch   Refresh until stopped");
             println!(
                 "  --duck    Enable volume control in an interactive terminal. Q restores and exits."
             );

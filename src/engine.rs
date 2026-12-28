@@ -17,7 +17,7 @@ use windows::{
 pub struct Controller {
     mixer: Mixer,
     _lease: Owned<HANDLE>,
-    fade: Fade,
+    fades: Fades,
     plan: HashMap<String, Limits>,
 }
 
@@ -41,13 +41,13 @@ impl Controller {
         Ok(Self {
             mixer: Mixer::new(dir),
             _lease: lease,
-            fade: Fade::default(),
+            fades: Fades::default(),
             plan: HashMap::new(),
         })
     }
 
     pub fn reset(&mut self, monitor: &Monitor) {
-        self.fade = Fade::default();
+        self.fades = Fades::default();
         self.plan.clear();
         self.mixer.apply(monitor, &self.plan);
     }
@@ -65,11 +65,11 @@ impl Controller {
         } else {
             strongest(profile, firing)
         };
-        let level = self.fade.tick(profile, requested, now);
+        let (level, strength) = self.fades.tick(profile, requested, now);
         self.plan.clear();
         if level > 0.0 {
             for meter in monitor.sources() {
-                if let Some(limits) = target_limits(profile, &meter.id, level) {
+                if let Some(limits) = target_limits(profile, &meter.id, level, strength) {
                     self.plan.insert(meter.id.clone(), limits);
                 }
             }
@@ -93,7 +93,7 @@ fn strongest(profile: &Profile, firing: &[String]) -> u32 {
         .unwrap_or(0)
 }
 
-fn target_limits(p: &Profile, id: &str, reduction: f32) -> Option<Limits> {
+fn target_limits(p: &Profile, id: &str, reduction: f32, strength: f32) -> Option<Limits> {
     if !(id == "system" || id.starts_with("app:"))
         || p.triggers.iter().any(|s| s.id == id)
         || p.exclusions.iter().any(|s| s.id == id)
@@ -107,17 +107,30 @@ fn target_limits(p: &Profile, id: &str, reduction: f32) -> Option<Limits> {
     let (min, max, threshold_db) = target
         .map(|t| (t.min, t.max, t.threshold_db))
         .unwrap_or((0, 100, -80));
-    let strength = if p.reduction == 0 {
-        1.0
-    } else {
-        (reduction * 100.0 / p.reduction as f32).min(1.0)
-    };
     Some(Limits {
         reduction,
         min: min as f32 / 100.0,
         max: 1.0 - (1.0 - max as f32 / 100.0) * strength,
         threshold_db,
     })
+}
+
+// A target ceiling applies in full even when a trigger overrides the depth.
+// Keep it engaged while switching between triggers with different depths.
+#[derive(Default)]
+struct Fades {
+    reduction: Fade,
+    ceiling: Fade,
+}
+
+impl Fades {
+    fn tick(&mut self, p: &Profile, requested: u32, now: Instant) -> (f32, f32) {
+        let reduction = self.reduction.tick(p, requested, now);
+        let strength = self
+            .ceiling
+            .tick(p, if requested > 0 { 100 } else { 0 }, now);
+        (reduction, strength)
+    }
 }
 
 #[derive(Default)]
@@ -204,7 +217,7 @@ mod tests {
     fn exclusions_and_triggers_are_protected_in_both_modes() {
         let mut p = Settings::default().profiles.remove(0);
         let game = "app:game.exe";
-        assert!(target_limits(&p, game, 0.6).is_some());
+        assert!(target_limits(&p, game, 0.6, 1.0).is_some());
         p.exclusions.push(Source {
             id: "system".into(),
             name: "Sounds".into(),
@@ -212,10 +225,10 @@ mod tests {
         for mode in [Mode::All, Mode::Selected] {
             p.mode = mode;
             for id in ["app:discord.exe", "input:default", "system", ""] {
-                assert!(target_limits(&p, id, 0.6).is_none());
+                assert!(target_limits(&p, id, 0.6, 1.0).is_none());
             }
         }
-        assert!(target_limits(&p, game, 0.6).is_none());
+        assert!(target_limits(&p, game, 0.6, 1.0).is_none());
         p.targets.push(Target {
             id: game.into(),
             name: game.into(),
@@ -224,9 +237,40 @@ mod tests {
             enabled: true,
             threshold_db: -30,
         });
-        assert_eq!(target_limits(&p, game, 0.6).unwrap().threshold_db, -30);
+        assert_eq!(target_limits(&p, game, 0.6, 1.0).unwrap().threshold_db, -30);
         p.targets[0].enabled = false;
-        assert!(target_limits(&p, game, 0.6).is_none());
+        assert!(target_limits(&p, game, 0.6, 1.0).is_none());
+    }
+
+    #[test]
+    fn target_ceiling_fades_independently_of_trigger_depth() {
+        let mut p = Settings::default().profiles.remove(0);
+        p.triggers[0].reduction = Some(20);
+        p.hold_ms = 0;
+        p.targets.push(Target {
+            id: "app:game.exe".into(),
+            name: "Game".into(),
+            min: 0,
+            max: 30,
+            enabled: true,
+            threshold_db: -80,
+        });
+        let custom = strongest(&p, std::slice::from_ref(&p.triggers[0].id));
+        let mut fades = Fades::default();
+        let start = Instant::now();
+        let mut check = |ms, requested, expected: f32| {
+            let (level, strength) = fades.tick(&p, requested, start + Duration::from_millis(ms));
+            let limits = target_limits(&p, "app:game.exe", level, strength).unwrap();
+            assert!((limits.max - expected).abs() < 0.0001);
+        };
+        check(0, custom, 1.0);
+        check(50, custom, 0.65);
+        check(100, custom, 0.3);
+        check(150, p.reduction, 0.3);
+        check(250, custom, 0.3);
+        check(1000, 0, 0.3);
+        check(1375, 0, 0.65);
+        check(1750, 0, 1.0);
     }
 
     #[test]

@@ -290,10 +290,11 @@ impl Mixer {
                 .and_then(|sessions| sessions.get(binding.index))
                 .filter(|m| m.id == binding.source);
             let limits = meter.and_then(|m| plan.get(&m.id)).copied();
+            // The display peak can include audio from before this duck began.
             if let Err(error) =
                 binding
                     .channel
-                    .drive(instance, book, limits, meter.and_then(|m| m.peak))
+                    .drive(instance, book, limits, meter.and_then(|m| m.latest))
             {
                 self.warning = Some(format!("{} volume: {error}", binding.source));
             }
@@ -521,6 +522,8 @@ mod tests {
         app.drive("A", &mut book, limits, Some(0.0)).unwrap();
         assert!(same(app.volume.get(), 0.32));
         app.restore("A", &mut book).unwrap();
+        app.drive("A", &mut book, limits, Some(0.0)).unwrap();
+        assert_eq!(app.volume.get(), 0.8);
         app.drive("A", &mut book, limits, None).unwrap();
         assert_eq!(app.volume.get(), 0.8);
         book.flush().unwrap();

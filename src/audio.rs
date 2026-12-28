@@ -89,6 +89,18 @@ impl Meter {
         }
     }
 
+    pub fn volume(&self) -> Option<f32> {
+        // SAFETY: Read only the playback session's own mixer slider.
+        unsafe { self.app_volume.as_ref()?.GetMasterVolume().ok() }
+    }
+
+    pub fn active(&self) -> bool {
+        self.session.as_ref().is_some_and(|session| {
+            // SAFETY: The audio worker owns this live Windows session.
+            unsafe { session.GetState() }.is_ok_and(|s| s == AudioSessionStateActive)
+        })
+    }
+
     pub fn muted(&self) -> bool {
         // SAFETY: These are the volume controls for this exact source.
         unsafe {
