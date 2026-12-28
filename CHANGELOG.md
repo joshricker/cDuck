@@ -1,0 +1,51 @@
+# cDuck changelog
+
+## Unreleased
+
+- Added an illustrated [user guide](docs/GUIDE.md) with Discord, microphone
+  and push-to-talk setup. Both ZIPs include the guide and its screenshots.
+- Licensed cDuck under [GNU GPL v3 only](LICENSE) with an
+  [additional permission for WebView2](WEBVIEW2-EXCEPTION.txt).
+- Packaging now checks for local build paths, includes Microsoft's WebView2
+  notices and creates a separate source ZIP for each Windows build.
+
+## 0.7.4
+
+- New Discord triggers start with **Isolate app audio** enabled. Existing
+  profiles keep their settings. To enable isolation on an existing trigger,
+  click the sliders beside **Discord**, turn on the option and click **Save**.
+- The title bar now shows the version. The volume preview button is now
+  labeled **Preview for 2s**.
+
+## 0.7.3
+
+- Added **Isolate app audio** to help keep game sounds from triggering
+  ducking during quiet voice calls.
+
+## 0.7.2
+
+- Remove a trigger directly from its row and use **Undo** to restore it.
+- If an app closes while ducked, cDuck can recognize its reduced volume
+  when it reopens and avoid lowering it a second time.
+
+## 0.7.1
+
+- Added optional **Direct mic metering** for microphones that appear
+  silent outside a call. Moved the level readout away from the trigger switch.
+
+## 0.7.0
+
+- Added **Start with Windows** to launch cDuck when you sign in.
+
+## Earlier versions
+
+| Version | Change |
+| --- | --- |
+| 0.6.2 | New profiles default to 80% reduction. Saved levels stay unchanged. |
+| 0.6.1 | Ducking starts enabled when the desktop app launches. |
+| 0.6.0 | Each profile can use a keyboard shortcut or mouse button for push to talk. |
+| 0.5.0 | Added the desktop interface, profile switching and system tray controls. |
+| 0.4.0 | Added automatic ducking and restoration of each app's original volume. |
+| 0.3.0 | Saved triggers follow apps and audio inputs across restarts. |
+| 0.2.0 | Added live meters and automatic discovery of new audio sessions. |
+| 0.1.0 | The command line lists playback devices, app sessions and inputs. |

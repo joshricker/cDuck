@@ -48,3 +48,6 @@ try {
         }
     } finally { $archive.Dispose() }
 } finally { $stream.Dispose() }
+
+# Return only the documentation paths on Cargo's allowlist to the Windows packager.
+$entries.Keys -like 'docs/*'

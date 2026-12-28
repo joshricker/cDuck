@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="236" viewBox="0 0 1200 236" role="img" aria-labelledby="title description">
+  <title id="title">cDuck · Audio ducking for Windows</title>
+  <desc id="description">A duck wearing a headset. The gold volume curve dips under a mint voice waveform, then returns to its starting level.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2=".3">
+      <stop stop-color="#22262c"/>
+      <stop offset=".55" stop-color="#15181d"/>
+      <stop offset="1" stop-color="#191f23"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fcc348" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#fcc348" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#ffca42" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#ffca42" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fade">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".19" stop-color="white"/>
+      <stop offset=".91" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="dots" patternUnits="userSpaceOnUse" width="20" height="20" x="2" y="8">
+      <circle cx="10" cy="10" r="1.25" fill="#a7bbcf" opacity=".19"/>
+    </pattern>
+    <mask id="plot"><rect x="532" width="668" height="236" fill="url(#fade)"/></mask>
+    <clipPath id="outline"><rect width="1200" height="236" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#outline)">
+    <rect width="1200" height="236" fill="url(#background)"/>
+    <ellipse cx="108" cy="118" rx="255" ry="238" fill="url(#light)"/>
+    <g mask="url(#plot)">
+      <rect x="532" width="668" height="236" fill="url(#dots)"/>
+      <!-- Voice activity and the matching volume envelope. -->
+      <path d="M530 58H658 C705 58 686 178 738 178 H900 C980 178 999 58 1114 58 H1200 V236H530Z" fill="url(#shade)"/>
+      <path d="M530 58H658 C705 58 686 178 738 178 H900 C980 178 999 58 1114 58 H1200" stroke="#ffcc51" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+      <path d="M740 70V211 M900 70V211" stroke="#ffde92" opacity=".3" stroke-width="1.5" stroke-dasharray="5 7"/>
+      <path d="M537 118H1200" stroke="#b1dad4" opacity=".36" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 11"/>
+      <path stroke="#63dfb5" stroke-width="6" stroke-linecap="round" d="
+        M707 113v10 M719 109v18 M731 103v30 M743 107v22 M755 92v52 M767 80v76
+        M779 99v38 M791 106v24 M803 97v42 M815 77v82 M827 67v102 M839 85v66
+        M851 100v36 M863 108v20 M875 94v48 M887 84v68 M899 100v36 M911 105v26
+        M923 97v42 M935 110v16 M947 114v8"/>
+    </g>
+    <rect x="1" y="1" width="1198" height="234" rx="23" fill="none" stroke="#a7bbcf" stroke-opacity=".14" stroke-width="2"/>
+  </g>
+  <!-- The application mark from ui/duck.svg. -->
+  <g transform="translate(48 42) scale(2.375)">
+    <defs>
+      <linearGradient id="gold" x1="0" x2="0" y1="0" y2="1">
+        <stop stop-color="#ffe579"/>
+        <stop offset="1" stop-color="#ffb71d"/>
+      </linearGradient>
+    </defs>
+    <g stroke="#111317" stroke-linecap="round" stroke-linejoin="round">
+      <path fill="url(#gold)" stroke-width="3" d="M21 34C12 37 7 33 3 29c-1 16 5 31 27 31 16 0 23-6 23-14 0-4-2-7-5-9 6-5 7-9 6-15C52 12 44 6 34 7c-12 0-20 13-15 24Z"/>
+      <path stroke="none" fill="#fff6b2" d="M39 12c6 1 10 6 10 10-3-6-7-7-10-7-3 0-3-3 0-3Z"/>
+      <path stroke="none" fill="#17191d" d="M47 24a3.1 3.8 0 1 1-6.2 0 3.1 3.8 0 1 1 6.2 0"/>
+      <circle stroke="none" fill="white" cx="44.8" cy="22.8" r="1.1"/>
+      <path fill="#ff8330" stroke-width="2.5" d="M52 27c3 1 6 0 9-1 2 7-5 13-12 12-3 0-5-2-6-4 3 0 6-2 9-7Z"/>
+      <path stroke="#ba481c" fill="none" stroke-width="1.7" d="M48 34c4 0 7-1 9-3"/>
+      <path fill="#ffe377" stroke="none" d="M12 40c9 3 13-2 18 1 10 7-5 13-12 8-4-2-6-6-6-9Z"/>
+      <path fill="none" stroke="#e89511" stroke-width="2" d="M15 47c4 6 15 6 18-1"/>
+      <path fill="none" stroke-width="8" d="M17 26C15 4 38-3 50 13"/>
+      <path fill="none" stroke="#626871" stroke-width="3" d="M16 24C16 5 37 0 47 10"/>
+      <path fill="#25282c" stroke-width="3" d="M14 25a5 5 0 0 1 4-5l6-1a5 5 0 0 1 5 4l2 9a5 5 0 0 1-4 5l-6 1a5 5 0 0 1-5-4Z"/>
+      <path fill="none" stroke="#737a82" stroke-width="2.5" d="m19 26 1.4 6"/>
+      <path fill="none" stroke-width="3" d="M26 34c2 6 6 8 14 8"/>
+      <path fill="none" stroke-width="5" d="M39 42h3"/>
+    </g>
+  </g>
+  <g font-family="Segoe UI, -apple-system, BlinkMacSystemFont, Arial, sans-serif">
+    <text x="228" y="126" fill="#f7f9fb" font-weight="750" font-size="90" letter-spacing="-4">cDuck</text>
+    <text x="233" y="170" fill="#c1cbd3" font-size="26" font-weight="500">Audio ducking for Windows</text>
+  </g>
+</svg>

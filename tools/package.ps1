@@ -46,9 +46,18 @@ try {
     if (!$OutputDirectory) { $OutputDirectory = $project.target_directory }
     $out = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory))
     $source = Join-Path $out.FullName "cDuck-v$version-source.zip"
-    & (Join-Path $PSScriptRoot 'source.ps1') -Destination $source
+    $docs = & (Join-Path $PSScriptRoot 'source.ps1') -Destination $source
     $zip = Join-Path $out.FullName "cDuck-v$version-windows-x64.zip"
-    Compress-Archive -LiteralPath $exe, 'README.md', 'LICENSE', 'WEBVIEW2-EXCEPTION.txt', $notices -DestinationPath $zip -Force
+    $files = $exe, $notices, 'README.md', 'CHANGELOG.md', 'DEVELOPMENT.md', 'LICENSE', 'WEBVIEW2-EXCEPTION.txt'
+    Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
+    # Keep README links usable offline without collecting unlisted local files.
+    $archive = [IO.Compression.ZipFile]::Open($zip, 'Update')
+    try {
+        foreach ($name in $docs) {
+            $path = Join-Path $project.workspace_root $name
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $path, $name, 'Optimal')
+        }
+    } finally { $archive.Dispose() }
     Get-Item -LiteralPath $zip, $source
 }
 finally {

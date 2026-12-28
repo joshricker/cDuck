@@ -14,6 +14,9 @@ include = [
     "tools/webview2-rs-LICENSE",
     "tools/WebView2-SDK-LICENSE.txt", "tools/WebView2-SDK-NOTICE.txt",
     "LICENSE", "WEBVIEW2-EXCEPTION.txt", "README.md", "DEVELOPMENT.md",
+    "CHANGELOG.md", "docs/GUIDE.md",
+    "docs/images/header.svg", "docs/images/windows.svg", "docs/images/version.svg", "docs/images/license.svg",
+    "docs/images/cduck.png", "docs/images/isolation.png", "docs/images/mic.png", "docs/images/push.png",
 ]
 publish = false
 

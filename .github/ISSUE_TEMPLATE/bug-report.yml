@@ -1,0 +1,30 @@
+name: Report a bug
+description: Tell us when cDuck lowers the wrong app, misses a trigger, or behaves unexpectedly.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve cDuck. A short description is enough.
+        Please leave out usernames, device IDs, logs, and screenshots of private conversations.
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: I expected my music to return to its usual volume after the call, but it stayed quiet.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Mention the apps involved, what should trigger ducking, and what the meters showed if you noticed.
+      placeholder: |
+        1. Play music and join a Discord call.
+        2. Use All except triggers with Discord as a trigger.
+        3. Leave the call while someone is talking.
+  - type: input
+    id: versions
+    attributes:
+      label: Which versions of cDuck and Windows are you using?
+      description: Look for the cDuck version in the title bar. Share what you know.
+      placeholder: cDuck 0.7.4 on Windows 11

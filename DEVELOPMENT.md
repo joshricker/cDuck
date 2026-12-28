@@ -1,17 +1,21 @@
 # Building cDuck
 
-Use Windows with [stable Rust](https://rust-lang.org/tools/install/) and the
+Use Windows x64 with [stable Rust](https://rust-lang.org/tools/install/) and the
 [C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-with the **Desktop development with C++** workload. Open the project folder in
-VS Code, choose **Terminal → New Terminal**, and run
+with the **Desktop development with C++** workload. The desktop window uses
+the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+Clone the repository or extract a source ZIP. Open the project folder in
+PowerShell or in VS Code's terminal and run
 
 ```powershell
 cargo run --locked
 ```
 
-Cargo downloads dependencies on the first build. The release executable embeds
-the window, artwork and tray icon. The other files in the build folder can stay
-on the development PC.
+Cargo downloads dependencies on the first build. To run cDuck without a
+terminal, quit cDuck from its tray menu and run `cargo build --release --locked`.
+Open `target\release\cDuck.exe` or copy it to a permanent folder before
+turning on [Start with Windows](docs/GUIDE.md#start-with-windows).
+The executable embeds the window, artwork and tray icon.
 
 | Command | Result |
 | --- | --- |
@@ -35,13 +39,18 @@ previously packaged files. Distribute both ZIPs together for each version.
 Both include the unmodified GNU GPL v3 text and the
 [WebView2 additional permission](WEBVIEW2-EXCEPTION.txt).
 
-- `cDuck-v<version>-windows-x64.zip` contains the app, user guide, GNU GPL
-  version 3 and third-party notices.
+- `cDuck-v<version>-windows-x64.zip` contains the app, illustrated guides,
+  changelog, GNU GPL version 3 and third-party notices.
 - `cDuck-v<version>-source.zip` contains the project files selected by
   `Cargo.toml`, build scripts, this guide and the original Windows dependency
   archives under `crates/`. Each `.crate` is a gzip-compressed tar archive.
   Extract the source ZIP and run `cargo build --release --locked` in its root
   to rebuild. Cargo uses its own cache and downloads missing packages.
+
+When bumping the version in `Cargo.toml`, update the source badge in
+`docs/images/version.svg`, its alt text in `README.md` and the changelog.
+Use sample app and device names for screenshots. List any new images in
+`Cargo.toml` so relative links work in both ZIPs.
 
 The script remaps local build paths and checks the executable version.
 `tools/notices.ps1` reads license
