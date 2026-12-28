@@ -92,8 +92,10 @@ fn start_in(dir: PathBuf, down: impl Fn(u8) -> bool + Send + 'static) -> io::Res
             format!("Check {}. {e}", dir.join("settings.json").display()),
         )
     })?;
+    let playback = Playback::default();
+    let enabled = playback.enabled;
     let frame = Arc::new(Mutex::new(
-        json!({"enabled":false, "sources":[], "firing":[]}),
+        json!({"enabled":enabled, "sources":[], "firing":[]}),
     ));
     let (sender, receiver) = mpsc::channel();
     let (ready, initial) = mpsc::sync_channel(1);
@@ -105,7 +107,7 @@ fn start_in(dir: PathBuf, down: impl Fn(u8) -> bool + Send + 'static) -> io::Res
         .spawn(move || match open_controller(&path) {
             Ok(controller) => {
                 if ready.send(Ok(())).is_ok() {
-                    listen(controller, config, receiver, snapshot, down);
+                    listen(controller, config, playback, receiver, snapshot, down);
                 }
             }
             Err(e) => {
@@ -115,7 +117,7 @@ fn start_in(dir: PathBuf, down: impl Fn(u8) -> bool + Send + 'static) -> io::Res
     let worker = Worker {
         settings,
         dir,
-        enabled: false,
+        enabled,
         frame,
         sender: Some(sender),
         handle: Some(handle),
@@ -129,12 +131,23 @@ fn open_controller(path: &Path) -> io::Result<Controller> {
     Controller::new(path)
 }
 
-#[derive(Default)]
 struct Playback {
     enabled: bool,
     capturing: bool,
     test_until: Option<Instant>,
     reduction: f32,
+}
+
+impl Default for Playback {
+    fn default() -> Self {
+        // Pause lasts for this run only, including while the window is hidden.
+        Self {
+            enabled: true,
+            capturing: false,
+            test_until: None,
+            reduction: 0.0,
+        }
+    }
 }
 
 impl Playback {
@@ -185,13 +198,13 @@ impl Playback {
 fn listen(
     mut control: Controller,
     mut settings: Settings,
+    mut state: Playback,
     receiver: mpsc::Receiver<Command>,
     frame: Snapshot,
     down: impl Fn(u8) -> bool,
 ) {
     let mut monitor = Monitor::default();
     let mut detector = Detector::default();
-    let mut state = Playback::default();
     let mut scan = Instant::now();
     let mut publish = scan;
     loop {
@@ -329,12 +342,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn starts_listening_and_pause_only_lasts_until_restart() {
+        let now = Instant::now();
+        let mut settings = Settings::default();
+        let mut state = Playback::default();
+        assert!(state.enabled);
+        assert!(!state.testing(now));
+        assert_eq!(state.reduction, 0.0);
+        assert!(state.command(Command::Enable { enabled: false }, &mut settings, now));
+        let saved = settings.clone();
+        state.command(Command::Save { settings: saved }, &mut settings, now);
+        assert!(!state.enabled);
+        assert!(Playback::default().enabled);
+    }
+
+    #[test]
     fn only_watch_the_bound_key_while_enabled_and_outside_the_picker() {
         let now = Instant::now();
         let mut settings = Settings::default();
         let mut state = Playback::default();
         let unpolled = |_| panic!("Unexpected key query");
-        state.command(Command::Enable { enabled: true }, &mut settings, now);
         assert!(!state.push_to_talk(&settings, unpolled));
         settings.profiles[0].push_to_talk = Some(push_to_talk::Binding {
             key: 5,
@@ -379,6 +406,7 @@ mod tests {
         let mut state = Playback::default();
         let mut settings = Settings::default();
         let now = Instant::now();
+        state.command(Command::Enable { enabled: false }, &mut settings, now);
         assert!(!state.command(Command::Test, &mut settings, now));
         assert!(state.testing(now));
         assert!(!state.enabled);

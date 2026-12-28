@@ -15,7 +15,7 @@ const blankProfile = name => ({
 });
 
 let settings;
-let frame = { enabled: false, sources: [], firing: [] };
+let frame = { enabled: $('enable').checked, sources: [], firing: [] };
 let sources = new Map();
 let targetKey;
 let triggerRows = [];

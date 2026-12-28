@@ -131,6 +131,8 @@ fn rediscover_after_rejoin_and_restart() {
 
     let mut first = launch();
     wait_for(&worker, &id, Some(80.0));
+    assert!(worker.enabled);
+    assert_eq!(worker.frame()["enabled"], true);
     settings.profiles[0].push_to_talk = Some(push_to_talk::Binding {
         key: b'V',
         ctrl: false,
@@ -140,7 +142,6 @@ fn rediscover_after_rejoin_and_restart() {
     worker
         .send(&json!({"type":"save", "settings":settings}).to_string())
         .unwrap();
-    worker.send(r#"{"type":"enable","enabled":true}"#).unwrap();
     pressed.store(true, Ordering::Relaxed);
     wait_for(&worker, &id, Some(32.0));
     assert_eq!(worker.frame()["pushToTalkHeld"], true);

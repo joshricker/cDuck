@@ -1,6 +1,6 @@
 # cDuck
 
-**cDuck v0.6.0** lowers games and music while you hold a push-to-talk key or
+**cDuck v0.6.1** lowers games and music while you hold a push-to-talk key or
 when your microphone or voice chat gets loud. It returns each app to its
 previous volume when the conversation stops. It reads peak
 levels from Windows without recording audio. Any sound above the threshold
@@ -11,7 +11,8 @@ can trigger it, including Discord notifications.
 1. If you have the ZIP, extract it first. Run **cDuck.exe** on the Windows PC
    where you listen to your games and calls. The window uses the
    [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-   Ducking starts off.
+   **Ducking starts on** each time you launch the desktop app. Audio stays at
+   its normal level until a trigger fires or you run a test.
 2. Play a video or some music. Look for the app in **Targets**. The default
    **All except triggers** mode includes new playback apps automatically.
    Use **Exclusions** for apps that should always keep their volume, or choose
@@ -21,9 +22,10 @@ can trigger it, including Discord notifications.
    a Windows mixer slider from 80% to 32% and back.
 4. Join a call. Check the Discord and microphone meters in **Triggers**.
    Drag each yellow marker above the background noise and below normal speech.
-   Turn on **Ducking**. Either trigger can lower the other apps.
+   Either trigger can lower the other apps.
 
-Press **Ctrl+Shift+D** to toggle ducking from any app. Closing the window sends
+Press **Ctrl+Shift+D** to pause or resume ducking from any app. Pausing lasts
+until you resume or quit cDuck. Closing the window sends
 cDuck to the tray by default. Click its tray icon or open the executable again
 to bring it back. Choose **Quit cDuck** in Settings or the tray menu to exit.
 Open Settings to change the toggle shortcut preference and window behavior.
@@ -34,7 +36,7 @@ Open Settings to change the toggle shortcut preference and window behavior.
 2. Press and release the key you use in Discord. You can include Ctrl, Shift
    or Alt, use a single left or right modifier, or select **Middle mouse**,
    **Mouse 4** or **Mouse 5**. Click **Save**.
-3. Turn on **Ducking** and hold your key. Look for **Held** beside the
+3. Hold your key with **Ducking** on. Look for **Held** beside the
    binding. The key works while a game is in focus or cDuck is in the tray.
 
 For push to talk on your side and automatic ducking when others speak,
