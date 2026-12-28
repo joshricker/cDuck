@@ -111,12 +111,13 @@ pub fn print_snapshot(monitor: &Monitor) -> io::Result<()> {
 
 pub struct Screen {
     offset: usize,
+    duck: bool,
 }
 
 impl Screen {
-    pub fn open() -> io::Result<Self> {
+    pub fn open(duck: bool) -> io::Result<Self> {
         terminal::enable_raw_mode()?;
-        let screen = Self { offset: 0 };
+        let screen = Self { offset: 0, duck };
         execute!(io::stdout(), EnterAlternateScreen, Hide)?;
         Ok(screen)
     }
@@ -144,7 +145,9 @@ impl Screen {
         }
         self.offset = self.offset.min(last);
         let mut out = io::stdout().lock();
-        let title = if columns < 48 {
+        let title = if self.duck {
+            format!("cDuck {VERSION}   DUCKING ENABLED   Peak levels (dBFS)")
+        } else if columns < 48 {
             "cDuck  |  LIVE  |  dBFS".to_string()
         } else {
             format!("cDuck {VERSION}   LIVE   Peak levels (dBFS)   Read-only")

@@ -5,6 +5,10 @@ mod config;
 #[cfg(windows)]
 mod display;
 #[cfg(windows)]
+mod engine;
+#[cfg(windows)]
+mod mixer;
+#[cfg(windows)]
 mod trigger;
 
 #[cfg(windows)]
@@ -14,8 +18,14 @@ fn main() -> std::process::ExitCode {
 
     let terminal = io::stdout().is_terminal() && io::stdin().is_terminal();
     let args: Vec<_> = std::env::args().skip(1).collect();
+    let duck = args == ["--duck"];
     let live = match args.as_slice() {
         [] => terminal,
+        [arg] if arg == "--duck" && terminal => true,
+        [arg] if arg == "--duck" => {
+            eprintln!("Use --duck in an interactive terminal so you can exit with Q.");
+            return ExitCode::from(2);
+        }
         [arg] if arg == "--once" => false,
         [arg] if arg == "--watch" => true,
         [arg] if arg == "--settings" => {
@@ -28,22 +38,22 @@ fn main() -> std::process::ExitCode {
             };
         }
         [arg] if arg == "--help" || arg == "-h" => {
-            println!(
-                "cDuck {} | Read-only Windows audio meters",
-                env!("CARGO_PKG_VERSION")
-            );
+            println!("cDuck {} | Windows audio ducker", env!("CARGO_PKG_VERSION"));
             println!("  --once    Print one snapshot and exit (default when redirected)");
             println!("  --watch   Refresh until stopped (default in a terminal)");
+            println!(
+                "  --duck    Enable volume control in an interactive terminal. Q restores and exits."
+            );
             println!("  --settings   Create the default profile if missing and show its path");
             return ExitCode::SUCCESS;
         }
         _ => {
-            eprintln!("Usage: cDuck [--once | --watch | --settings | --help]");
+            eprintln!("Usage: cDuck [--once | --watch | --duck | --settings | --help]");
             return ExitCode::from(2);
         }
     };
 
-    match run(live, terminal) {
+    match run(live, terminal, duck) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("cDuck: {error}");
@@ -65,20 +75,23 @@ fn show_settings() -> std::io::Result<()> {
 }
 
 #[cfg(windows)]
-fn run(live: bool, terminal: bool) -> Result<(), Box<dyn std::error::Error>> {
+fn run(live: bool, terminal: bool, duck: bool) -> Result<(), Box<dyn std::error::Error>> {
     use std::time::{Duration, Instant};
 
     windows::core::init_mta()?;
-    let settings = config::Settings::load(&config::state_dir()?)?;
+    let dir = config::state_dir()?;
+    let settings = config::Settings::load(&dir)?;
+    let mut controller = duck.then(|| engine::Controller::new(&dir)).transpose()?;
     let profile = settings.profile();
     let mut detector = trigger::Detector::default();
     let mut monitor = audio::Monitor::default();
     let mut screen = if live && terminal {
-        Some(display::Screen::open()?)
+        Some(display::Screen::open(duck)?)
     } else {
         None
     };
     let mut next_scan = Instant::now();
+    let mut reduction = 0.0;
 
     loop {
         if Instant::now() >= next_scan {
@@ -98,7 +111,11 @@ fn run(live: bool, terminal: bool) -> Result<(), Box<dyn std::error::Error>> {
         monitor.reset_peaks();
         loop {
             monitor.sample();
-            detector.tick(profile, &monitor, Instant::now());
+            let now = Instant::now();
+            detector.tick(profile, &monitor, now);
+            if let Some(control) = controller.as_mut() {
+                reduction = control.tick(profile, &monitor, &detector.firing, now, false);
+            }
             if Instant::now() >= frame_end {
                 break;
             }
@@ -114,6 +131,12 @@ fn run(live: bool, terminal: bool) -> Result<(), Box<dyn std::error::Error>> {
                 format!("Triggered by {}", detector.firing.join(", "))
             }
         );
+        if let Some(control) = &controller {
+            let status = control
+                .warning()
+                .unwrap_or_else(|| format!("{:.0}% reduction", reduction * 100.0));
+            monitor.trigger_status = format!("{status} | {}", monitor.trigger_status);
+        }
         if let Some(screen) = &mut screen {
             if !screen.draw(&monitor)? {
                 break;
@@ -124,6 +147,9 @@ fn run(live: bool, terminal: bool) -> Result<(), Box<dyn std::error::Error>> {
                 break;
             }
         }
+    }
+    if let Some(control) = &mut controller {
+        control.reset(&monitor);
     }
     Ok(())
 }

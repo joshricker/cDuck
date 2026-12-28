@@ -3,9 +3,9 @@
 cDuck is a Windows audio ducker in development. The goal is to lower games and music
 when you or someone in voice chat speaks, then restore the previous volume.
 
-**Version 0.3.0 detects saved triggers.** It reads peak levels from Windows for
-each playback session and available input. It doesn't record audio or change
-volume. All sound can move a meter, including Discord notifications.
+**Version 0.4.0 supports automatic ducking.** The default console view is
+read-only. Use `--duck` to enable volume control. cDuck reads peak levels
+without recording audio. All sound can trigger it, including Discord notifications.
 
 ## Run it
 
@@ -27,6 +27,7 @@ Use the **Up** and **Down** arrows to scroll if the list is longer than the wind
 | `cargo run -- --once` | One text snapshot, then exit |
 | `cargo run -- --watch` | Continuous output even when using a pipe |
 | `cargo run -- --settings` | Create a settings file if needed and print its location |
+| `cargo run -- --duck` | Start ducking in an interactive terminal. Press Q to restore and exit |
 | `cargo build --release` | Build `target\release\cDuck.exe` for Windows |
 
 When input or output is redirected, cDuck defaults to one plain-text snapshot.
@@ -40,6 +41,23 @@ to generate it, edit the file, then restart cDuck. Use the IDs printed by
 `--once` for other apps or a particular microphone. `input:default` follows the
 current communications device. The default trigger requires about 40 ms above
 −38 dBFS, with 30 ms smoothing and no extra gain.
+
+## Ducking
+
+The default profile reduces other apps by 60% over 100 ms, waits for half a
+second of quiet and restores each app over 750 ms. Simultaneous triggers use
+the strongest requested reduction. While a trigger remains active the audio
+stays lowered. You can set a separate reduction on each trigger.
+
+`mode` can be `all` or `selected`. Trigger apps, exclusions, disabled targets
+and unidentified sessions stay untouched in both modes. In `all` mode new
+playback sessions are eligible as soon as cDuck discovers them. Only playback
+sessions are adjusted. The input and device master volumes stay unchanged.
+
+If you move a mixer slider while ducked, your adjustment wins for that event.
+Exit normally to restore your previous levels. After a crash cDuck attempts
+to recover the last levels it set from `volumes.json` on the next controller
+launch. Check the Windows mixer after a forced shutdown, especially mid-fade.
 
 ## Read the meters
 
@@ -75,6 +93,8 @@ headset and games, run the release executable on the PC where you use them.
 | `src/audio.rs` | Finds devices and app sessions and reads Windows peak meters. |
 | `src/config.rs` | Saves and checks settings and profiles. |
 | `src/trigger.rs` | Matches sessions to triggers and checks their levels. |
+| `src/engine.rs` | Applies target rules, hold time and fade curves. |
+| `src/mixer.rs` | Controls and restores individual playback volumes. |
 | `src/display.rs` | Draws the meters and handles keyboard controls. |
 | `Cargo.toml` | Defines the application, version, and dependencies. |
 | `Cargo.lock` | Records the exact dependency versions used for this build. |
@@ -82,8 +102,3 @@ headset and games, run the release executable on the PC where you use them.
 
 Run `cargo test` to check process naming, meters and display, `cargo fmt --check` to check formatting,
 and `cargo clippy --all-targets -- -D warnings` to check for common Rust mistakes.
-
-## Planned behavior
-
-- Lower selected apps or all playback except triggers, including newly opened apps.
-- Restore volume smoothly after all triggers go quiet.
