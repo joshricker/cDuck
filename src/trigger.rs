@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 use crate::{
     audio::Monitor,
     config::{DEFAULT_INPUT, Profile, Trigger},

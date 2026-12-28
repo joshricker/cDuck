@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 //! Push to talk shares a key with the voice client. Unlike the master toggle,
 //! it never registers an exclusive shortcut or intercepts input events.
 use serde::{Deserialize, Serialize};

@@ -1,5 +1,6 @@
 // Copyright (C) 2026 codec
 // SPDX-License-Identifier: GPL-3.0-only
+// Additional permission under GPL section 7 in WEBVIEW2-EXCEPTION.txt.
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
@@ -89,7 +90,7 @@ fn main() -> std::process::ExitCode {
             );
             println!("  --settings   Create the default profile if missing and show its path");
             println!("Copyright (C) 2026 codec. No warranty. You may modify and redistribute");
-            println!("cDuck under GNU GPL version 3 only. See LICENSE for the terms.");
+            println!("cDuck under GNU GPL version 3 only. See LICENSE and WEBVIEW2-EXCEPTION.txt.");
             return ExitCode::SUCCESS;
         }
         _ => {

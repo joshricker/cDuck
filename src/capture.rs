@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 //! Shared WASAPI packet reader. Audio never leaves the worker thread.
 
 use crate::pcm::Format;

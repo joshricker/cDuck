@@ -32,6 +32,8 @@ For the interactive console, press **Q** or **Esc** to exit and use the
 Run `.\tools\package.ps1` in PowerShell 7 on a Windows x64 MSVC host. Use
 `-OutputDirectory target\preview` to keep a local build separate from
 previously packaged files. Distribute both ZIPs together for each version.
+Both include the unmodified GNU GPL v3 text and the
+[WebView2 additional permission](WEBVIEW2-EXCEPTION.txt).
 
 - `cDuck-v<version>-windows-x64.zip` contains the app, user guide, GNU GPL
   version 3 and third-party notices.
@@ -46,6 +48,14 @@ The script remaps local build paths and checks the executable version.
 files from the locked Cargo dependencies. The three WebView2 bindings share
 the [upstream MIT license](https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE)
 in `tools/webview2-rs-LICENSE` because their crates omit the workspace license.
+
+The MSVC build links the x64 loader from
+[Microsoft.Web.WebView2 1.0.3800.47](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3800.47).
+The SDK license and notices live in `tools/WebView2-SDK-LICENSE.txt` and
+`tools/WebView2-SDK-NOTICE.txt`. Packaging copies both into the Windows
+notices file. When updating the loader, compare it to the SDK's
+`build/native/x64/WebView2LoaderStatic.lib`, refresh both notices and
+update the SDK version and SHA-256 in `tools/notices.ps1`.
 
 ## Console and profiles
 

@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 use crate::push_to_talk::Binding;
 use serde::{Deserialize, Serialize};
 use std::{

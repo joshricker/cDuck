@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 //! Isolated meter for playback rendered by a trigger process and its children.
 //! The Windows completion callback only signals readiness. The audio worker
 //! owns the activation operation, opens the stream and consumes the packets.

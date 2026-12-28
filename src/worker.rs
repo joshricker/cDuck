@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 //! Bridge between the desktop and Core Audio. All COM objects are created,
 //! polled and released on one thread, independently of the window event loop.
 use crate::{

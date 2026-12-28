@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 //! Windows integration test. A subprocess owns a silent, nonpersistent WASAPI
 //! session. Only that test executable is eligible for volume changes.
 use super::*;

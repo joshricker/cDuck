@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 //! Opt-in shared-mode microphone metering. The audio worker owns every
 //! interface. Only a peak is retained after returning each packet to Windows.
 

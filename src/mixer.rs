@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 //! Per-session playback control. All COM handles stay on the audio thread.
 //! Only the owning thread may drive the mixer or hold its recovery file.
 

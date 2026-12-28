@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 //! One optional shortcut in the current user's Windows Startup folder.
 //! The shortcut itself is the setting. Normal launches never recreate it.
 use serde_json::{Value, json};

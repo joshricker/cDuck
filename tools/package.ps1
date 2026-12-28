@@ -1,3 +1,5 @@
+# GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 # Produce matching Windows x64 and source ZIPs.
 param([string]$OutputDirectory)
 
@@ -25,10 +27,18 @@ try {
     if ((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -ne $version) {
         throw 'The executable does not match the package version.'
     }
-    $binary = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($exe))
-    foreach ($path in @($env:USERPROFILE, $project.workspace_root)) {
-        if ($path -and $binary.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
-            throw 'A local build path remains in the release executable.'
+    $bytes = [IO.File]::ReadAllBytes($exe)
+    # UTF-16 resources can start at either byte alignment.
+    foreach ($text in @(
+        [Text.Encoding]::UTF8.GetString($bytes)
+        [Text.Encoding]::Unicode.GetString($bytes)
+        [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)
+    )) {
+        $binary = $text.Replace('/', '\')
+        foreach ($path in @($env:USERPROFILE, $project.workspace_root, ':\Users\')) {
+            if ($path -and $binary.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                throw 'A local build path remains in the release executable.'
+            }
         }
     }
     $notices = Join-Path $project.target_directory 'ThirdPartyNotices.txt'
@@ -38,7 +48,7 @@ try {
     $source = Join-Path $out.FullName "cDuck-v$version-source.zip"
     & (Join-Path $PSScriptRoot 'source.ps1') -Destination $source
     $zip = Join-Path $out.FullName "cDuck-v$version-windows-x64.zip"
-    Compress-Archive -LiteralPath $exe, 'README.md', 'LICENSE', $notices -DestinationPath $zip -Force
+    Compress-Archive -LiteralPath $exe, 'README.md', 'LICENSE', 'WEBVIEW2-EXCEPTION.txt', $notices -DestinationPath $zip -Force
     Get-Item -LiteralPath $zip, $source
 }
 finally {

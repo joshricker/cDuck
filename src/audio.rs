@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 //! Windows Core Audio discovery is slower than polling existing meters.
 //! Rebuild the list periodically and reuse the handles between scans.
 

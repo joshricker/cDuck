@@ -1,3 +1,5 @@
+# GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 # Called from package.ps1 in the project root after compiling the Windows build.
 param([Parameter(Mandatory)][string]$Destination)
 
@@ -28,7 +30,11 @@ foreach ($pkg in $graph.packages) {
     $file = "$($pkg.name)-$($pkg.version).crate"
     $path = Join-Path $registry.Parent.Parent.FullName 'cache' $registry.Name $file
     $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-    if (!$lock.Contains('checksum = "' + $hash + '"')) { throw "Unrecognized source archive $file." }
+    $name = [regex]::Escape($pkg.name)
+    $version = [regex]::Escape($pkg.version)
+    if ($lock -cnotmatch ('name = "' + $name + '"\s+version = "' + $version + '"\s+source = "[^"]+"\s+checksum = "' + $hash + '"')) {
+        throw "Source archive does not match Cargo.lock for $file."
+    }
     $entries["crates/$file"] = $path
 }
 

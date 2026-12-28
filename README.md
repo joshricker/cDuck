@@ -4,12 +4,12 @@ cDuck lowers games, music and other Windows apps while you or someone in
 voice chat is talking. When the conversation stops, each app returns to its
 previous volume. You can also use a push-to-talk key or mouse button.
 
-**[Download cDuck v0.7.4 for Windows x64](https://github.com/joshricker/cDuck/releases/download/v0.7.4/cDuck-v0.7.4-windows-x64.zip)** · [Release notes](https://github.com/joshricker/cDuck/releases/tag/v0.7.4)
+**Windows x64** · [Build from source](https://github.com/joshricker/cDuck/blob/main/DEVELOPMENT.md)
 
 ## Get started
 
-1. Extract the ZIP to a folder you plan to keep. Open **cDuck.exe** on the
-   PC where you play games and take calls. The app uses the
+1. Build from source or extract a Windows ZIP to a folder you plan to keep.
+   Open **cDuck.exe** on the PC where you play games and take calls. The app uses the
    [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
    The Windows executable is unsigned.
 2. Play music or start a game. In **Targets**, choose **All except triggers**
@@ -197,9 +197,11 @@ Copyright © 2026 codec
 
 You may use, modify and redistribute cDuck under the GNU General Public
 License, version 3 only (`GPL-3.0-only`). cDuck comes without warranty.
-See [LICENSE](LICENSE) for the full terms. Third-party components retain
-their own licenses.
+See [LICENSE](LICENSE) for the full terms. A narrow
+[additional permission under section 7](WEBVIEW2-EXCEPTION.txt) lets you
+distribute cDuck with Microsoft's WebView2 Loader and use the installed
+WebView2 Runtime. Third-party components retain their own licenses.
 
-For builds that include this license, download the matching
-`cDuck-v<version>-source.zip` alongside the Windows ZIP. It includes the
-cDuck source, build instructions and Windows dependency archives.
+When distributing a Windows build, offer its matching
+`cDuck-v<version>-source.zip` alongside the Windows ZIP. The source
+archive includes cDuck, build instructions and Windows dependency archives.

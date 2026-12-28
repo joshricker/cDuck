@@ -3,9 +3,18 @@ name = "cduck"
 version = "0.7.4"
 edition = "2024"
 description = "Automatic audio ducking for Windows voice chat"
+# Additional permission under GPL section 7 in WEBVIEW2-EXCEPTION.txt.
 license = "GPL-3.0-only"
 repository = "https://github.com/joshricker/cDuck"
-include = ["Cargo.lock", "build.rs", "src/**", "ui/**", "tools/**", "LICENSE", "README.md", "DEVELOPMENT.md"]
+include = [
+    "Cargo.lock", "build.rs", "src/**/*.rs",
+    "ui/app.js", "ui/index.html", "ui/style.css",
+    "ui/duck.svg", "ui/duck.base64", "ui/duck.ico", "ui/duck.rgba",
+    "tools/build-icon.rs", "tools/notices.ps1", "tools/package.ps1", "tools/source.ps1",
+    "tools/webview2-rs-LICENSE",
+    "tools/WebView2-SDK-LICENSE.txt", "tools/WebView2-SDK-NOTICE.txt",
+    "LICENSE", "WEBVIEW2-EXCEPTION.txt", "README.md", "DEVELOPMENT.md",
+]
 publish = false
 
 [[bin]]

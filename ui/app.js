@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 'use strict';
 
 // The Windows host owns the settings file, audio meters and mixer.
@@ -763,7 +765,7 @@ function preferences({enabled, moved, temporary, error}) {
     option('minimizeToTray', 'Minimize to system tray'),
     option('hotkey', 'Toggle ducking shortcut', 'Ctrl + Shift + D turns ducking on or off. Set a push-to-talk key under Triggers.'),
     help('© 2026 codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
-      + 'There is no warranty. See LICENSE for the terms.')
+      + 'There is no warranty. See LICENSE and WEBVIEW2-EXCEPTION.txt for the terms.')
   ], [
     button('Quit cDuck', () => send('quit'), 'danger'),
     cancel(),

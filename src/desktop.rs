@@ -1,3 +1,5 @@
+// GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
+
 //! Desktop shell. The webview only renders state. Audio stays on the worker
 //! thread even while the window is hidden, resized, or waiting for user input.
 

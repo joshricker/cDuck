@@ -1,0 +1,21 @@
+cDuck WebView2 additional permission under GNU GPL version 3, section 7
+
+Copyright (C) 2026 codec
+
+For the cDuck material to which the copyright holder applies this
+permission, you may link or combine cDuck, including modified versions,
+with the unmodified Microsoft WebView2 Loader supplied in the official
+Microsoft WebView2 SDK, statically or dynamically, and convey the resulting
+work. You may also use the resulting work with the separately installed
+Microsoft Edge WebView2 Runtime.
+
+When conveying that work, you may omit the source code of those two
+Microsoft components from the Corresponding Source. This permission does
+not extend to distributing the Runtime itself. You must still provide the
+Corresponding Source for cDuck, including your changes, as required by
+the GNU General Public License, version 3.
+
+This permission grants no rights in Microsoft's software. Its own terms
+continue to apply. All other conditions of GNU GPL version 3 remain in
+effect for cDuck. You may remove this additional permission from your
+copy, in whole or in part, as provided in section 7 of the GPL.
