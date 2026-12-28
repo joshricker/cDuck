@@ -79,6 +79,14 @@ impl Controller {
     pub fn warning(&self) -> Option<String> {
         self.mixer.warning()
     }
+
+    pub fn original_levels(&self) -> HashMap<(usize, usize), f32> {
+        self.mixer.original_levels()
+    }
+
+    pub fn phase(&self, level: f32, now: Instant) -> &'static str {
+        self.fades.reduction.phase(level, now)
+    }
 }
 
 fn strongest(profile: &Profile, firing: &[String], manual: bool) -> u32 {
@@ -98,7 +106,7 @@ fn strongest(profile: &Profile, firing: &[String], manual: bool) -> u32 {
     }
 }
 
-fn target_limits(p: &Profile, id: &str, reduction: f32, strength: f32) -> Option<Limits> {
+pub fn target_limits(p: &Profile, id: &str, reduction: f32, strength: f32) -> Option<Limits> {
     if !(id == "system" || id.starts_with("app:"))
         || p.triggers.iter().any(|s| s.id == id)
         || p.exclusions.iter().any(|s| s.id == id)
@@ -147,6 +155,20 @@ struct Fade {
 }
 
 impl Fade {
+    fn phase(&self, level: f32, now: Instant) -> &'static str {
+        if level < self.goal {
+            "attack"
+        } else if level > self.goal {
+            "release"
+        } else if self.goal == 0.0 {
+            "listening"
+        } else if self.last_signal == Some(now) {
+            "ducked"
+        } else {
+            "hold"
+        }
+    }
+
     fn value(&self, p: &Profile, now: Instant) -> f32 {
         let Some(start) = self.start else { return 0.0 };
         let duration = if self.goal > self.from {
@@ -301,6 +323,30 @@ mod tests {
         check(1000, 0, 0.3);
         check(1375, 0, 0.65);
         check(1750, 0, 1.0);
+    }
+
+    #[test]
+    fn diagnostics_follow_the_actual_fades_through_hold_and_reversal() {
+        let mut p = Settings::default().profiles.remove(0);
+        p.attack_ms = 100;
+        p.hold_ms = 200;
+        p.release_ms = 100;
+        let start = Instant::now();
+        let mut fade = Fade::default();
+        let mut phase = |ms, requested| {
+            let now = start + Duration::from_millis(ms);
+            let level = fade.tick(&p, requested, now);
+            fade.phase(level, now)
+        };
+        assert_eq!(phase(0, 0), "listening");
+        assert_eq!(phase(10, 80), "attack");
+        assert_eq!(phase(110, 80), "ducked");
+        assert_eq!(phase(309, 0), "hold");
+        assert_eq!(phase(310, 0), "release");
+        assert_eq!(phase(360, 80), "attack");
+        assert_eq!(phase(460, 80), "ducked");
+        assert_eq!(phase(660, 0), "release");
+        assert_eq!(phase(760, 0), "listening");
     }
 
     #[test]

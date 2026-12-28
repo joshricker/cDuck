@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 struct Gate {
     smoothed: f32,
+    sampled: bool,
     above_since: Option<Instant>,
     confirmed: bool,
 }
@@ -27,6 +28,7 @@ impl Gate {
             *self = Self::default();
             return false;
         };
+        self.sampled = true;
         let weight = if trigger.smoothing_ms == 0 {
             1.0
         } else {
@@ -68,6 +70,13 @@ fn peak_for<'a>(
 }
 
 impl Detector {
+    // Diagnostics need the actual gate level, not the peak of an entire
+    // display frame. An absent sample is different from a silent stream.
+    pub fn level_db(&self, index: usize, trigger: &Trigger) -> Option<f32> {
+        let gate = self.gates.get(index).filter(|g| g.sampled)?;
+        Some((20.0 * gate.smoothed.log10() + trigger.gain_db as f32).max(-80.0))
+    }
+
     pub fn tick(&mut self, profile: &Profile, monitor: &Monitor, now: Instant) {
         let dt = self
             .last

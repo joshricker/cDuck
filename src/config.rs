@@ -20,6 +20,17 @@ pub struct Settings {
     pub minimize_to_tray: bool,
     pub start_minimized: bool,
     pub hotkey: bool,
+    #[serde(default)]
+    pub updates: UpdateMode,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateMode {
+    Manual,
+    #[default]
+    Check,
+    Download,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -108,6 +119,7 @@ impl Default for Settings {
             minimize_to_tray: false,
             start_minimized: false,
             hotkey: true,
+            updates: UpdateMode::default(),
             profiles: vec![Profile {
                 name: "Default".into(),
                 mode: Mode::All,
@@ -245,6 +257,22 @@ mod tests {
         let saved = serde_json::to_value(&settings).unwrap();
         assert_eq!(saved["profiles"][0]["triggers"][0]["isolateApp"], false);
         assert_eq!(serde_json::from_value::<Settings>(saved).unwrap(), settings);
+    }
+
+    #[test]
+    fn older_settings_default_to_checks_and_remember_the_update_mode() {
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value.as_object_mut().unwrap().remove("updates");
+        let mut settings: Settings = serde_json::from_value(value).unwrap();
+        assert_eq!(settings.updates, UpdateMode::Check);
+        for mode in [UpdateMode::Manual, UpdateMode::Download] {
+            settings.updates = mode;
+            let bytes = serde_json::to_vec(&settings).unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Settings>(&bytes).unwrap().updates,
+                mode
+            );
+        }
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/joshricker/cDuck/releases/latest"><img src="docs/images/windows.svg" alt="Download for Windows x64"></a>
-  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.7.6"></a>
+  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.8.0"></a>
   <a href="LICENSE"><img src="docs/images/license.svg" alt="GNU GPL v3 only"></a>
 </p>
 
@@ -28,7 +28,10 @@ The app uses the [WebView2 Runtime](https://developer.microsoft.com/microsoft-ed
 The executable is unsigned. The release includes SHA-256 checksums and
 matching source code.
 
-[Updating an earlier version?](docs/GUIDE.md#updating-from-an-earlier-version)
+Starting with **v0.8.0**, cDuck [checks GitHub for updates](docs/GUIDE.md#updates)
+after launch and daily. In Settings you can enable automatic downloads or
+switch to manual checks. You decide when to restart. If you're running
+v0.7.x, [update manually](docs/GUIDE.md#updating-from-an-earlier-version).
 
 1. **Start a call and play some music.** The default profile watches Discord
    and your Windows communications microphone. Ducking starts on.
@@ -63,6 +66,10 @@ This optional mode opens the mic even outside a call. cDuck measures audio
 locally and discards it without saving or sending it anywhere.
 
 ## Help and feedback
+
+**Unexpected ducking?** In v0.8.0, open [Diagnostics](docs/GUIDE.md#live-diagnostics)
+to see which trigger fired and compare each app's original and current volume.
+You can save a text report locally and review it before sharing.
 
 [Report a bug](https://github.com/joshricker/cDuck/issues/new?template=bug-report.yml)
 or [suggest a feature](https://github.com/joshricker/cDuck/issues/new?template=feature-request.yml).

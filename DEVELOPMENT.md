@@ -95,6 +95,10 @@ Run cDuck in the Windows session that owns the audio devices.
 | `src/desktop.rs` | Hosts the embedded window, tray icon and keyboard shortcut. |
 | `src/startup.rs` | Manages the optional per-user sign-in shortcut. |
 | `src/worker.rs` | Runs the audio engine independently of the window. |
+| `src/worker/diagnostics.rs` | Tracks recent changes and prepares live trigger, session and device readings. |
+| `src/report.rs` | Builds a text report from allowed fields and opens the Windows save dialog. |
+| `src/updates.rs` | Schedules desktop update checks and manages download and install actions. |
+| `src/updates/` | Checks GitHub release metadata and ZIP contents, replaces the executable and restarts cDuck. |
 | `ui/` | Contains the interface, styles and duck artwork. |
 | `src/audio.rs` | Finds devices and app sessions and reads Windows peak meters. |
 | `src/app_audio.rs` | Isolates playback for selected trigger processes. |
@@ -114,12 +118,34 @@ Run cDuck in the Windows session that owns the audio devices.
 
 Run `cargo test --locked`, `cargo fmt --check` and
 `cargo clippy --locked --all-targets -- -D warnings` for the automated checks.
-With cDuck closed and a Windows playback device available, run
-`cargo test --locked -- --ignored --test-threads=1` for the live Windows tests.
+With cDuck closed and a Windows playback device available, run the local
+Windows tests separately from the GitHub check.
+
+```powershell
+cargo test --locked -- --ignored --test-threads=1 isolate_this_silent_process isolated_process_is_shared isolated_windows_session rediscover_after_rejoin worker_publishes_detail
+```
+
 They use private, silent sessions, simulated push-to-talk input and a test
 process that reconnects and restarts. The isolation tests use only the
 silent test executable and require process loopback support. Check actual
 speech, game playback, the key binding and microphone in a Discord call.
+
+### Updates
+
+Run `cargo test --locked github_download_and_verify -- --ignored --nocapture`
+to check the public release and verify the Windows ZIP in memory. This
+contacts GitHub and never runs the downloaded program. Running **all**
+ignored tests also performs this download.
+
+For each stable release, use a `vX.Y.Z` tag, keep the package script's exact
+`cDuck-vX.Y.Z-windows-x64.zip` filename and upload the matching source and
+checksums. Check that GitHub reports a SHA-256 digest for the ZIP. The
+updater requires that digest and a matching Windows product version.
+The global `updates` preference defaults to `check`, including on upgrade.
+Use `manual` to opt out or `download` to fetch verified ZIPs in the background.
+Before testing an install, use a disposable app folder and set
+`CDUCK_DATA_DIR` to a separate test directory. Verify the old executable's
+backup, saved profiles and restored volumes after restart.
 
 ### Voice call
 
@@ -130,6 +156,9 @@ speech, game playback, the key binding and microphone in a Discord call.
    cDuck running and check that both triggers work without selecting them again.
 4. Open another playback app mid-call in **All except triggers** mode. Check
    that it ducks too. Pause ducking and check the original volumes return.
+5. Open **Diagnostics** and compare the active trigger and playback volumes
+   with what you heard. Switch audio devices and check the activity list.
+   Export a report and verify that it contains no names, paths or bindings.
 
 If you use Remote Desktop, the session may only expose **Remote Audio**.
 Use a PC with a local headset for the final call check.

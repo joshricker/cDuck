@@ -4,7 +4,7 @@
 //! thread even while the window is hidden, resized, or waiting for user input.
 
 use crate::{
-    startup,
+    report, startup, updates,
     worker::{self, Worker},
 };
 use global_hotkey::{
@@ -21,7 +21,10 @@ use tao::{
     dpi::LogicalSize,
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
-    platform::{run_return::EventLoopExtRunReturn, windows::EventLoopBuilderExtWindows},
+    platform::{
+        run_return::EventLoopExtRunReturn,
+        windows::{EventLoopBuilderExtWindows, WindowExtWindows},
+    },
     window::{Icon, Theme, Window, WindowBuilder},
 };
 use tray_icon::{
@@ -30,10 +33,11 @@ use tray_icon::{
 };
 use windows::{
     Win32::{
-        Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, WAIT_OBJECT_0},
+        Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, WAIT_OBJECT_0},
         System::Threading::{CreateEventW, SetEvent, WaitForSingleObject},
+        UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
     },
-    core::{HSTRING, Owned},
+    core::{HSTRING, Owned, w},
 };
 use wry::{WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
 
@@ -48,7 +52,9 @@ fn document() -> String {
         )
         .replace("duck.svg", &format!("data:image/svg+xml;base64,{}", include_str!("../ui/duck.base64").trim()))
         .replace(r#"<link rel="stylesheet" href="style.css">"#, concat!("<style>", include_str!("../ui/style.css"), "</style>"))
+        .replace(r#"<link rel="stylesheet" href="diagnostics.css">"#, concat!("<style>", include_str!("../ui/diagnostics.css"), "</style>"))
         .replace(r#"<script src="app.js"></script>"#, concat!("<script>", include_str!("../ui/app.js"), "</script>"))
+        .replace(r#"<script src="diagnostics.js"></script>"#, concat!("<script>", include_str!("../ui/diagnostics.js"), "</script>"))
 }
 
 // A second launch requests that the running desktop come out of the tray.
@@ -82,6 +88,7 @@ struct Tray {
     icon: TrayIcon,
     open: MenuItem,
     toggle: MenuItem,
+    updates: MenuItem,
     quit: MenuItem,
     enabled: bool,
     shortcut: Option<GlobalHotKeyManager>,
@@ -92,8 +99,15 @@ impl Tray {
     fn new(worker: &Worker) -> Result<Self, Box<dyn Error>> {
         let open = MenuItem::new("Open cDuck", true, None);
         let toggle = MenuItem::new("Toggle ducking", true, None);
+        let updates = MenuItem::new("Updates…", true, None);
         let quit = MenuItem::new("Quit cDuck", true, None);
-        let menu = Menu::with_items(&[&open, &toggle, &PredefinedMenuItem::separator(), &quit])?;
+        let menu = Menu::with_items(&[
+            &open,
+            &toggle,
+            &updates,
+            &PredefinedMenuItem::separator(),
+            &quit,
+        ])?;
         let icon = TrayIconBuilder::new()
             .with_icon(tray_icon::Icon::from_rgba(ICON.to_vec(), 64, 64)?)
             .with_menu(Box::new(menu))
@@ -103,6 +117,7 @@ impl Tray {
             icon,
             open,
             toggle,
+            updates,
             quit,
             enabled: !worker.enabled,
             shortcut: None,
@@ -148,6 +163,7 @@ impl Tray {
 
 struct Desktop {
     worker: Worker,
+    updater: updates::Updater,
     tray: Tray,
     view: WebView,
     window: Window,
@@ -157,6 +173,20 @@ struct Desktop {
 }
 
 impl Desktop {
+    fn update_status(&self) {
+        let label = self
+            .updater
+            .offered()
+            .map_or_else(|| "Updates…".to_owned(), |v| format!("Update to v{v}…"));
+        self.tray.updates.set_text(label);
+        if self.ready {
+            let status = self.updater.snapshot();
+            let _ = self
+                .view
+                .evaluate_script(&format!("window.cduckUpdate({status})"));
+        }
+    }
+
     fn show(&self) {
         self.window.set_minimized(false);
         self.window.set_visible(true);
@@ -206,6 +236,43 @@ impl Desktop {
             Some("ready") => {
                 self.ready = true;
                 self.settings();
+                self.update_status();
+            }
+            Some("diagnostics" | "clearDiagnostics") => self.send(message),
+            Some("exportDiagnostics") => {
+                let result = report::save(HWND(self.window.hwnd() as _), &self.worker.frame());
+                let _ = self.view.evaluate_script(&format!(
+                    "window.cduckDiagnostics.exported({})",
+                    json!(result)
+                ));
+            }
+            Some("checkUpdates") => {
+                self.updater.check();
+                self.update_status();
+            }
+            Some("downloadUpdate") => {
+                self.updater.download();
+                self.update_status();
+            }
+            Some("installUpdate") => {
+                if self.updater.install() {
+                    return false;
+                }
+                self.update_status();
+            }
+            Some("releasePage") => {
+                // SAFETY: The native handler opens only this fixed HTTPS URL
+                // when the user chooses Release notes. IPC supplies no URL.
+                unsafe {
+                    ShellExecuteW(
+                        Some(HWND(self.window.hwnd() as _)),
+                        w!("open"),
+                        w!("https://github.com/joshricker/cDuck/releases/latest"),
+                        None,
+                        None,
+                        SW_SHOWNORMAL,
+                    );
+                }
             }
             Some("preferences") => {
                 // Read the actual shortcut each time Settings opens. The user
@@ -247,6 +314,9 @@ impl Desktop {
     }
 
     fn tick(&mut self, activation: &Activation) -> bool {
+        if self.updater.tick(self.worker.settings.updates) {
+            self.update_status();
+        }
         if self.capturing && (!self.window.is_visible() || self.window.is_minimized()) {
             self.capture(false);
         }
@@ -276,6 +346,9 @@ impl Desktop {
                 self.show();
             } else if event.id() == self.tray.toggle.id() {
                 self.toggle();
+            } else if event.id() == self.tray.updates.id() {
+                self.show();
+                let _ = self.view.evaluate_script("window.cduckShowUpdates()");
             } else if event.id() == self.tray.quit.id() {
                 return false;
             }
@@ -303,6 +376,7 @@ impl Desktop {
 }
 
 pub fn run() -> Result<(), Box<dyn Error>> {
+    updates::wait_for_previous()?;
     let Some(activation) = Activation::claim("Local\\cDuck.Desktop.Activate")? else {
         return Ok(());
     };
@@ -345,6 +419,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .build(&window)?;
     let mut app = Desktop {
         worker,
+        updater: updates::Updater::new(),
         tray,
         view,
         window,
@@ -412,6 +487,12 @@ mod tests {
         assert!(html.contains("<style>") && html.contains("<script>"));
         assert!(html.contains("default-src 'none'"));
         assert!(!html.contains("src=\"app.js\"") && !html.contains("href=\"style.css\""));
+        assert!(
+            html.contains("window.cduckDiagnostics =") && html.contains("window.cduckUpdate =")
+        );
+        assert!(
+            !html.contains("src=\"diagnostics.js\"") && !html.contains("href=\"diagnostics.css\"")
+        );
         assert!(html.len() < 2 * 1024 * 1024);
     }
 }

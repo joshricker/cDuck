@@ -29,6 +29,7 @@ pub struct Monitor {
     pub trigger_status: String,
     pub generation: u64,
     pub default_input: String,
+    pub default_output: String,
     pub playback: Vec<Output>,
     pub inputs: Vec<Meter>,
     pub warnings: Vec<String>,
@@ -36,6 +37,7 @@ pub struct Monitor {
 }
 
 pub struct Output {
+    pub id: String,
     pub name: String,
     pub sessions: Result<Vec<Meter>>,
 }
@@ -57,6 +59,14 @@ pub struct Meter {
 }
 
 impl Meter {
+    #[cfg(test)]
+    pub fn simulated(id: &str, name: &str, level: f32) -> Self {
+        let mut meter = Self::new(name.into(), Err(windows::Win32::Foundation::E_FAIL.into()));
+        meter.id = id.into();
+        meter.record(Some(Reading::single(level)));
+        meter
+    }
+
     fn new(name: String, interface: Result<IAudioMeterInformation>) -> Self {
         Self {
             id: String::new(),
@@ -225,6 +235,7 @@ impl Monitor {
         }
         self.playback.clear();
         self.default_input.clear();
+        self.default_output.clear();
         let mut previous = std::mem::take(&mut self.inputs);
         self.warnings.clear();
 
@@ -238,8 +249,12 @@ impl Monitor {
                 .GetDefaultAudioEndpoint(eCapture, eCommunications)
                 .or_else(|_| devices.GetDefaultAudioEndpoint(eCapture, eConsole))
         }
-        .map(|device| input_id(&device))
+        .map(|device| endpoint_id(&device, "input"))
         .unwrap_or_default();
+        // SAFETY: Resolve the current default output without starting a stream.
+        self.default_output = unsafe { devices.GetDefaultAudioEndpoint(eRender, eConsole) }
+            .map(|device| endpoint_id(&device, "output"))
+            .unwrap_or_default();
         let playback = self.scan_devices(&devices, eRender);
         let inputs = self.scan_devices(&devices, eCapture);
         // Preserve an open stream (or its retry timer) across scans, keyed by
@@ -276,12 +291,16 @@ impl Monitor {
                 .unwrap_or_else(|| "Unnamed device".into());
             if flow == eRender {
                 let sessions = playback_sessions(&device);
-                self.playback.push(Output { name, sessions });
+                self.playback.push(Output {
+                    id: endpoint_id(&device, "output"),
+                    name,
+                    sessions,
+                });
             } else {
                 // SAFETY: Activating the endpoint meter does not open a recording stream.
                 let meter = unsafe { device.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None) };
                 let mut input = Meter::new(name, meter);
-                input.id = input_id(&device);
+                input.id = endpoint_id(&device, "input");
                 input.input_volume = unsafe { device.Activate(CLSCTX_ALL, None) }.ok();
                 input.input_device = Some(device);
                 self.inputs.push(input);
@@ -358,7 +377,7 @@ impl Monitor {
     }
 }
 
-fn input_id(device: &IMMDevice) -> String {
+fn endpoint_id(device: &IMMDevice, kind: &str) -> String {
     // SAFETY: GetId returns a null-terminated string owned by the caller.
     unsafe {
         let Ok(raw) = device.GetId() else {
@@ -366,7 +385,7 @@ fn input_id(device: &IMMDevice) -> String {
         };
         let name = raw.to_string();
         CoTaskMemFree(Some(raw.0.cast()));
-        name.map(|id| format!("input:{id}")).unwrap_or_default()
+        name.map(|id| format!("{kind}:{id}")).unwrap_or_default()
     }
 }
 
@@ -558,6 +577,7 @@ mod tests {
             sessions.push(meter);
         }
         monitor.playback.push(Output {
+            id: "output:test".into(),
             name: "Headphones".into(),
             sessions: Ok(sessions),
         });
@@ -608,6 +628,7 @@ mod tests {
         profile.triggers[0].isolate_app = true;
         let mut monitor = Monitor::default();
         monitor.playback.push(Output {
+            id: "output:test".into(),
             name: "Test".into(),
             sessions: Ok(vec![fake(), fake()]),
         });

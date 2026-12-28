@@ -6,6 +6,7 @@ body:
       value: |
         Thanks for helping improve cDuck. A short description is enough.
         Please leave out usernames, device IDs, logs, and screenshots of private conversations.
+        In v0.8.0 or later you can use Diagnostics → Export report. Review the text before sharing anything here.
   - type: textarea
     id: behavior
     attributes:
@@ -27,4 +28,4 @@ body:
     attributes:
       label: Which versions of cDuck and Windows are you using?
       description: Look for the cDuck version in the title bar. Share what you know.
-      placeholder: cDuck 0.7.6 on Windows 11
+      placeholder: cDuck 0.8.0 on Windows 11

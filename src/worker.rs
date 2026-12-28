@@ -21,13 +21,17 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod diagnostics;
+
 #[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 enum Command {
     Enable { enabled: bool },
     Capture { active: bool },
     Save { settings: Settings },
     Test,
+    Diagnostics { active: bool },
+    ClearDiagnostics,
 }
 
 type Snapshot = Arc<Mutex<Value>>;
@@ -139,6 +143,7 @@ struct Playback {
     capturing: bool,
     test_until: Option<Instant>,
     reduction: f32,
+    diagnostics: diagnostics::Diagnostics,
 }
 
 impl Default for Playback {
@@ -149,6 +154,7 @@ impl Default for Playback {
             capturing: false,
             test_until: None,
             reduction: 0.0,
+            diagnostics: diagnostics::Diagnostics::default(),
         }
     }
 }
@@ -170,6 +176,14 @@ impl Playback {
     fn command(&mut self, command: Command, settings: &mut Settings, now: Instant) -> bool {
         // Return true when the old profile's volumes must be restored now.
         match command {
+            Command::Diagnostics { active } => {
+                self.diagnostics.visible = active;
+                false
+            }
+            Command::ClearDiagnostics => {
+                self.diagnostics.clear();
+                false
+            }
             Command::Enable { enabled } => {
                 self.enabled = enabled;
                 if !enabled {
@@ -191,6 +205,7 @@ impl Playback {
                 *settings = next;
                 if switch {
                     self.test_until = None;
+                    self.diagnostics.profile_changed();
                 }
                 switch
             }
@@ -217,6 +232,8 @@ fn listen(
                 monitor
                     .warnings
                     .push(format!("Windows audio unavailable, retrying. {e}"));
+            } else if monitor.warnings.is_empty() {
+                state.diagnostics.devices(&monitor);
             }
             scan = Instant::now() + Duration::from_secs(1);
         }
@@ -238,6 +255,16 @@ fn listen(
         } else if rescan {
             control.reset(&monitor);
         }
+        // Track transitions at the audio cadence, even during a tray-only
+        // session. Build the detailed view only while it is requested.
+        state.diagnostics.observe(
+            profile,
+            &detector,
+            control.phase(state.reduction, now),
+            state.enabled,
+            testing,
+            held,
+        );
         if now >= publish {
             let mut warnings = monitor.warnings.clone();
             warnings.extend(control.warning());
@@ -246,12 +273,22 @@ fn listen(
                     warnings.push(format!("{} unavailable. {e}", device.name));
                 }
             }
-            let data = json!({
+            let sources = sources(&monitor);
+            let mut data = json!({
                 "enabled":state.enabled, "testing":testing, "ducking":state.reduction > 0.0,
                 "pushToTalkHeld":held,
                 "reduction":state.reduction * 100.0, "error":warnings.join(" "),
-                "sources":sources(&monitor), "firing":detector.firing,
+                "sources":sources, "firing":detector.firing,
             });
+            if state.diagnostics.visible {
+                data["diagnostics"] = state.diagnostics.snapshot(
+                    profile,
+                    &detector,
+                    &monitor,
+                    &sources,
+                    &control.original_levels(),
+                );
+            }
             *frame.lock().unwrap() = data;
             monitor.reset_peaks();
             publish = now + Duration::from_millis(100);

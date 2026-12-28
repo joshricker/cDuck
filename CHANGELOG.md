@@ -1,5 +1,14 @@
 # cDuck changelog
 
+## 0.8.0 (unreleased)
+
+- Added **Live diagnostics** with recent activity, trigger readings, individual
+  playback volumes and audio devices. The last 100 events stay in memory.
+  You can save a local text report without app names, device names or audio.
+- Added automatic GitHub release checks after launch and daily. Settings
+  also offers automatic downloads or manual checks. You choose when to
+  install and restart. cDuck keeps a backup of the previous executable.
+
 ## 0.7.6
 
 - Capitalized **Codec** in Settings, command-line help, Windows file

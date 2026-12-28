@@ -7,7 +7,7 @@ and a game the target. Either side of the conversation will lower the game.
 [First call](#get-started) · [Discord](#discord-audio-isolation) ·
 [Microphone](#if-the-microphone-stays-silent) · [Push to talk](#use-push-to-talk) ·
 [Profiles](#profiles-triggers-and-targets) · [Volume](#volume-and-timing) ·
-[Startup](#start-with-windows) · [Updating](#updating-from-an-earlier-version) ·
+[Diagnostics](#live-diagnostics) · [Startup](#start-with-windows) · [Updates](#updates) ·
 [Privacy](#privacy-and-local-data)
 
 ## Get started
@@ -189,6 +189,29 @@ identify the match. A different slider value takes priority. Check the
 Windows mixer if an app changes audio devices, another program also changes
 volumes, or cDuck is forced to exit during a fade.
 
+## Live diagnostics
+
+In v0.8.0 or later, click **Diagnostics** in the top bar. The banner shows
+what's lowering your volume and by how much. Try **Clear history**, play a
+game during a quiet call, then have a friend speak. Watch which trigger fires.
+
+![Sample activity showing Discord crossing its threshold and the game volume dropping](images/diagnostics.png)
+
+| Tab | What to look for |
+| --- | --- |
+| Activity | Read from the top for the latest trigger, push-to-talk, fade and device events. |
+| Triggers | Compare the level after smoothing and detection gain with the threshold. Check whether Discord uses isolation and whether the mic is muted. |
+| Sessions | See each playback session separately, including the output device, its role in ducking and its original and current volumes. A game at 60% should read 12% during a full 80% reduction. |
+| Devices | Check which microphones and outputs Windows reports after you unplug or switch headsets. |
+
+The last 100 events stay in memory, including while cDuck is in the tray.
+**Clear history** removes them. Quitting cDuck clears them too.
+**Export report** opens a Windows save dialog. The text file contains meter
+readings, settings such as thresholds, session roles and relative event times.
+It omits app, profile and device names, paths, device IDs, key bindings,
+wall-clock times and audio. Review the file before sharing it. Screenshots
+of the live view can show names that the report omits.
+
 ## Start with Windows
 
 1. Open **cDuck.exe** from the folder where you plan to keep it.
@@ -204,7 +227,34 @@ cDuck to a different folder, open the new copy and save Settings to update
 the shortcut. If Windows has disabled the startup entry, check
 **Settings → Apps → Startup** in Windows.
 
+## Updates
+
+Starting with v0.8.0, the desktop app checks GitHub for a newer stable release
+about 15 seconds after launch and every 24 hours while running. Open
+**Settings → Software updates** to change the behavior for all profiles.
+Keep **Check automatically** for notifications, choose **Check and download**
+to prepare verified updates in the background, or choose **Manual only**
+to stop automatic checks. Click **Save**.
+
+1. Open **Updates** in the bottom bar or tray menu. Choose **Check now**
+   for a manual check. A new version appears in the menu when available.
+2. Choose **Download update** if needed. cDuck checks the size and SHA-256 checksum
+   against GitHub's release information. Windows builds are unsigned.
+3. When you're ready to interrupt ducking, choose **Install and restart**.
+   cDuck restores volumes on exit and keeps your settings and profiles.
+   You can close the dialog and continue using cDuck. Quitting before
+   installation discards the download.
+
+The updater replaces only **cDuck.exe** in its current folder. It keeps
+the previous version beside it as `cDuck-v<version>.exe.bak`. To roll back,
+quit cDuck, move the new executable aside and rename the backup to **cDuck.exe**.
+If that backup name already exists, move the older backup to another folder
+before trying again. For a renamed executable, a read-only folder or a fresh
+copy of the bundled documentation and notices, use the full ZIP.
+
 ## Updating from an earlier version
+
+Use these steps for v0.7.x or any manual update.
 
 1. Choose **Quit cDuck** before replacing the old files. Opening a second
    copy brings the running version back to the front.
@@ -223,6 +273,12 @@ metering read samples in memory and discard them after measuring the level.
 cDuck doesn't save or upload audio. **Direct mic metering** can keep the
 mic open outside calls, even with Discord muted. Disable the trigger or
 quit cDuck to stop it.
+
+Update checks and downloads contact GitHub, which sees your IP address and
+the cDuck request. cDuck sends no audio, diagnostic reports, app lists,
+profiles or keyboard bindings with these requests. It never uploads reports.
+See [Updates](#updates) to disable automatic checks. Console commands don't
+check for updates.
 
 By default cDuck stores its data in `%APPDATA%\cDuck`.
 

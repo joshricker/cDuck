@@ -212,6 +212,7 @@ mod tests {
     fn failed_session_query_keeps_the_device_visible() {
         let mut monitor = Monitor::default();
         monitor.playback.push(crate::audio::Output {
+            id: "output:test".into(),
             name: "Remote Audio".into(),
             sessions: Err(windows::Win32::Foundation::E_ACCESSDENIED.into()),
         });

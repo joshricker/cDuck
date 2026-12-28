@@ -339,6 +339,18 @@ impl Mixer {
         self.warning.clone()
     }
 
+    // Match only current bindings. A disconnected session may still have
+    // recovery data, but must not be attributed to an unrelated live slider.
+    pub fn original_levels(&self) -> HashMap<(usize, usize), f32> {
+        self.bindings
+            .iter()
+            .filter_map(|(id, binding)| {
+                let saved = self.journal.as_ref()?.saved.get(id)?;
+                Some(((binding.output, binding.index), saved.baseline))
+            })
+            .collect()
+    }
+
     pub fn apply(&mut self, monitor: &Monitor, plan: &HashMap<String, Limits>) {
         if self.generation != Some(monitor.generation) {
             self.refresh(monitor);

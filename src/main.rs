@@ -27,9 +27,13 @@ mod pcm;
 #[cfg(windows)]
 mod push_to_talk;
 #[cfg(windows)]
+mod report;
+#[cfg(windows)]
 mod startup;
 #[cfg(windows)]
 mod trigger;
+#[cfg(windows)]
+mod updates;
 #[cfg(windows)]
 mod worker;
 

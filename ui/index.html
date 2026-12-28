@@ -6,9 +6,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>cDuck</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="diagnostics.css">
 </head>
 <body>
   <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="i-update" viewBox="0 0 24 24"><path d="M20 9a8.5 8.5 0 0 0-14-3L3 9m0-5v5h5m-4 6a8.5 8.5 0 0 0 14 3l3-3m0 5v-5h-5"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6L10 14m1-9H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><path d="m9.4 4 .5-2h4.2l.5 2 2 1.2 2.2-.6 2 3.6-1.6 1.6v4.4l1.6 1.6-2 3.6-2.2-.6-2 1.2-.5 2H9.9l-.5-2-2-1.2-2.2.6-2-3.6 1.6-1.6V9.8L3.2 8.2l2-3.6 2.2.6Z"/><circle cx="12" cy="12" r="3.5"/></symbol>
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8 12 3Z M2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -37,6 +41,7 @@
     <button id="profiles" class="profile-button" title="Manage profiles">
       <svg><use href="#i-layers"/></svg><span id="profileName">Profiles</span><svg><use href="#i-down"/></svg>
     </button>
+    <button id="diagnosticsOpen" class="text-button" aria-haspopup="dialog" aria-label="Live diagnostics" title="Live diagnostics"><svg><use href="#i-pulse"/></svg><span>Diagnostics</span></button>
     <button class="icon-button" id="settings" title="Settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
     <div class="master">
       <label class="switch-label">Ducking<input type="checkbox" class="switch" id="enable" role="switch" checked></label>
@@ -100,9 +105,27 @@
   </main>
   <footer>
     <div class="status"><i id="lamp"></i><strong id="status">Connecting</strong><span id="detail"></span></div>
+    <button id="updateOpen" class="text-button" aria-haspopup="dialog" title="Software updates"><svg><use href="#i-update"/></svg><span id="updateLabel">Updates</span></button>
     <button id="tray" class="text-button" title="Hide cDuck in the system tray"><svg><use href="#i-tray"/></svg>Send to tray</button>
   </footer>
 
+  <dialog id="diagnostics"></dialog>
+  <dialog id="updates" aria-labelledby="updateTitle">
+    <div class="panel-head"><h2 id="updateTitle"><svg><use href="#i-update"/></svg>Software updates</h2>
+      <button id="updateClose" class="icon-button" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div id="updateSummary" aria-live="polite">
+      <small id="updateVersion"></small>
+      <h3 id="updateState"></h3>
+      <p id="updateInfo"></p>
+    </div>
+    <small id="updateMode"></small>
+    <div class="update-actions">
+      <button id="releasePage" class="text-button">Release notes<svg><use href="#i-external"/></svg></button>
+      <button id="updateLater">Close</button>
+      <button id="updateAction" class="primary">Check now</button>
+    </div>
+  </dialog>
   <dialog id="popup" aria-labelledby="heading">
     <div class="panel-head"><h2 id="heading"></h2><button id="close" aria-label="Close" class="icon-button"><svg><use href="#i-close"/></svg></button></div>
     <div id="content"></div>
@@ -110,5 +133,6 @@
     <div id="actions"></div>
   </dialog>
   <script src="app.js"></script>
+  <script src="diagnostics.js"></script>
 </body>
 </html>

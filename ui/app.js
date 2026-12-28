@@ -758,12 +758,23 @@ function preferences({enabled, moved, temporary, error}) {
     : 'Open cDuck when you sign in to this Windows account.';
   if (temporary) note += ' Extract the ZIP to a permanent folder before enabling startup.';
   const option = (key, title, help) => setting(title, draft[key], on => { draft[key] = on; }, help);
+  const updates = element('label', 'field update-choice', 'Software updates');
+  const mode = element('select');
+  for (const [value, label] of [['manual', 'Manual only'], ['check', 'Check automatically'], ['download', 'Check and download']]) {
+    const choice = element('option', '', label);
+    choice.value = value;
+    mode.append(choice);
+  }
+  mode.value = draft.updates || 'check';
+  mode.onchange = () => { draft.updates = mode.value; };
+  updates.append(mode, element('small', '', 'Automatic checks contact GitHub after launch and daily. You choose when to install and restart.'));
   dialog('Settings', [
     setting('Start with Windows', startup, on => { startup = on; }, error || note, !!error),
     option('startMinimized', 'Start minimized', 'Open in the system tray without showing the window.'),
     option('closeToTray', 'Close to system tray', 'Keep cDuck running when the window closes.'),
     option('minimizeToTray', 'Minimize to system tray'),
     option('hotkey', 'Toggle ducking shortcut', 'Ctrl + Shift + D turns ducking on or off. Set a push-to-talk key under Triggers.'),
+    updates,
     help('© 2026 Codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
       + 'There is no warranty. See LICENSE and WEBVIEW2-EXCEPTION.txt for the terms.')
   ], [
@@ -833,6 +844,56 @@ function profiles() {
     [del, button('Rename', () => editProfile('Rename')), duplicate, create]);
 }
 
+// The host uses its own release metadata. Buttons send only the selected
+// operation, never file paths, shell commands or addresses.
+function showUpdate({state, current, version, error}) {
+  const offer = Boolean(version);
+  const busy = state === 'checking' || state === 'downloading';
+  const states = {
+    idle: ['Check for a new version', 'Look for the latest stable Windows build on GitHub.', 'Check now', 'checkUpdates'],
+    checking: ['Checking GitHub…', 'You can close this window and keep using cDuck.', 'Checking…'],
+    current: ['You’re up to date', 'You have the latest stable release or a newer build.', 'Check again', 'checkUpdates'],
+    available: ['cDuck v' + version + ' is available', 'Download the Windows update and verify its SHA-256 checksum. cDuck will wait for you to restart.', 'Download update', 'downloadUpdate'],
+    downloading: ['Downloading v' + version + '…', 'Audio controls stay active. You can close this window while cDuck downloads and verifies the update.', 'Downloading…'],
+    ready: ['Ready to install v' + version, 'cDuck will restore your app volumes and restart. Your profiles stay in place, and cDuck keeps a backup of the previous version.', 'Install and restart', 'installUpdate'],
+    failed: ['Update unsuccessful', error || 'Check your connection or download the release manually.', 'Check again', 'checkUpdates']
+  };
+  const [title, info, label, command] = states[state] || states.failed;
+  $('updateLabel').textContent = state === 'ready' ? 'Restart to update' : offer ? 'Update v' + version : 'Updates';
+  $('updateOpen').classList.toggle('offer', offer);
+  $('updateOpen').classList.toggle('busy', busy);
+  $('updateSummary').className = offer ? 'offer' : state;
+  $('updateVersion').textContent = 'Installed · cDuck v' + current;
+  $('updateState').textContent = title;
+  $('updateInfo').textContent = info;
+  $('updateLater').textContent = offer ? 'Later' : 'Close';
+  const action = $('updateAction');
+  action.disabled = busy;
+  action.textContent = label;
+  action.onclick = () => {
+    if (!command) return;
+    action.disabled = true;
+    send(command);
+  };
+}
+
+function openUpdates() {
+  if (!settings || $('updates').open || $('popup').open || $('diagnostics').open) return;
+  const mode = {
+    manual: 'Automatic checks are off.',
+    check: 'Automatic checks are on.',
+    download: 'Automatic checks and downloads are on.'
+  };
+  $('updateMode').textContent = (mode[settings.updates] || mode.check) + ' Change this in Settings.';
+  $('updates').showModal();
+}
+
+window.cduckUpdate = showUpdate;
+window.cduckShowUpdates = openUpdates;
+$('updateOpen').onclick = openUpdates;
+$('updateClose').onclick = $('updateLater').onclick = () => $('updates').close();
+$('releasePage').onclick = () => send('releasePage');
+$('diagnosticsOpen').onclick = () => window.cduckDiagnostics.open();
 $('close').onclick = close;
 $('profiles').onclick = profiles;
 $('settings').onclick = () => send('preferences');
@@ -862,6 +923,7 @@ window.cduckFrame = value => {
   frame = value;
   sources = new Map(frame.sources.filter(item => item.id).map(item => [item.id, item]));
   updateFrame();
+  if ($('diagnostics').open) window.cduckDiagnostics.update(frame);
 };
 document.body.inert = true;
 if (window.ipc) send('ready');
