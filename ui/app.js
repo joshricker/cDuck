@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const defaultMic = { id: 'input:default', name: 'Default communications mic' };
 const discord = { id: 'app:discord.exe', name: 'Discord.exe' };
 const trigger = ({id, name}) => ({
-  id, name, enabled: true, directInput: false, isolateApp: false,
+  id, name, enabled: true, directInput: false, isolateApp: id === discord.id,
   thresholdDb: -38, smoothingMs: 30, gainDb: 0, reduction: null
 });
 const target = ({id, name}) => ({ id, name, enabled: true, min: 0, max: 100, thresholdDb: -80 });
@@ -584,7 +584,7 @@ function editTrigger(item) {
   const options = mic ? micSettings(t, p) : [];
   if (t.id.startsWith('app:')) {
     options.push(setting('Isolate app audio', !!t.isolateApp, on => { t.isolateApp = on; },
-      'Try this if game sounds move your chat meter. cDuck measures playback from this app and its child processes '
+      'Helps keep game sounds out of the chat meter. cDuck measures playback from this app and its child processes '
       + 'locally, then discards the audio. Requires Windows 11 or a compatible build.'));
   }
   dialog(mic ? 'Microphone trigger' : 'Trigger · ' + appName(t), [

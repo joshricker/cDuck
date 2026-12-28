@@ -1,6 +1,6 @@
 [package]
 name = "cduck"
-version = "0.7.3"
+version = "0.7.4"
 edition = "2024"
 description = "Automatic audio ducking for Windows voice chat"
 publish = false

@@ -1,4 +1,4 @@
-//! Opt-in meter for playback rendered by a trigger process and its children.
+//! Isolated meter for playback rendered by a trigger process and its children.
 //! The Windows completion callback only signals readiness. The audio worker
 //! owns the activation operation, opens the stream and consumes the packets.
 
@@ -273,10 +273,11 @@ mod tests {
         let mut settings = Settings::default();
         let p = &mut settings.profiles[0];
         let discord = "app:discord.exe";
+        assert!(requested(p, true, discord));
+        p.triggers[0].isolate_app = false;
         assert!(!requested(p, true, discord));
         p.triggers[0].isolate_app = true;
         p.triggers[1].isolate_app = true;
-        assert!(requested(p, true, discord));
         assert!(!requested(p, true, "app:noita.exe"));
         assert!(!requested(p, true, "input:default"));
         assert!(!requested(p, false, discord));

@@ -542,9 +542,9 @@ mod tests {
         use std::time::{Duration, Instant};
         use windows::Win32::Foundation::E_FAIL;
 
-        let mut settings = Settings::default();
-        let profile = &mut settings.profiles[0];
-        profile.triggers[0].isolate_app = true;
+        let settings = Settings::default();
+        let profile = settings.profile();
+        assert!(app_audio::requested(profile, true, "app:discord.exe"));
         let mut detector = Detector::default();
         let mut monitor = Monitor::default();
         let mut sessions = Vec::new();

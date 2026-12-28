@@ -1,10 +1,10 @@
 # cDuck
 
-**cDuck v0.7.3** lowers games and music while you hold a push-to-talk key or
+**cDuck v0.7.4** lowers games and music while you hold a push-to-talk key or
 when your microphone or voice chat gets loud. It returns each app to its
-previous volume when the conversation stops. By default it reads Windows
-peak meters without opening the mic. Any sound above the threshold
-can trigger it, including Discord notifications.
+previous volume when the conversation stops. New profiles isolate Discord
+playback and use the Windows microphone meter without opening the mic.
+Any sound above the threshold can trigger ducking, including Discord notifications.
 
 ## Try it
 
@@ -30,15 +30,17 @@ cDuck to the tray by default. Click its tray icon or open the executable again
 to bring it back. Choose **Quit cDuck** in Settings or the tray menu to exit.
 Open Settings to change the toggle shortcut preference and window behavior.
 
-## If game sounds move the Discord meter
+## Discord audio isolation
 
-When a game appears in **Targets** but **Discord** stays triggered during
-a quiet call, try **Isolate app audio**. This changes how cDuck measures the
-trigger. Your game's volume controls and your mic settings stay the same.
+**Isolate app audio** starts on for new **Discord.exe** triggers, including
+the one in each new profile. It helps prevent game sounds from triggering
+ducking during a quiet call. Other apps start with the regular Windows meter.
+Existing profiles keep their settings, including the regular meter on profiles
+saved before isolation was available.
 
-1. Under **Triggers**, click the sliders beside **Discord**, turn on
-   **Isolate app audio**, and click **Save**. Look for **Isolated** under
-   Discord's name.
+1. With ducking enabled and a call active, look for **Isolated** under
+   **Discord**. To change the setting, click the sliders beside Discord,
+   toggle **Isolate app audio**, and click **Save**.
 2. Play the game with everyone quiet. Keep your mic below its threshold or
    temporarily switch off the mic trigger. The Discord level should stay
    quiet and the game should return to its usual volume after the fade.
@@ -50,7 +52,7 @@ This option uses [Windows process loopback](https://learn.microsoft.com/en-us/sa
 on Windows 11 or another supported Windows build (20348 or later). It
 measures playback from the selected app's audio processes and their child
 processes. It discards the audio locally without storing or transmitting
-it. The option is off by default and saved per trigger. Pausing ducking or
+it. The option is saved per trigger. Pausing ducking or
 disabling or removing the trigger closes its streams. The read-only
 `--once` and `--watch` commands continue to use ordinary Windows meters.
 

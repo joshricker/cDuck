@@ -7,6 +7,7 @@ use std::{
 };
 
 pub const DEFAULT_INPUT: &str = "input:default";
+const DISCORD: &str = "app:discord.exe";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,6 +67,7 @@ pub struct Trigger {
     pub enabled: bool,
     #[serde(default)]
     pub direct_input: bool,
+    // Profiles saved before isolation was available keep the regular meter.
     #[serde(default)]
     pub isolate_app: bool,
     pub threshold_db: i32,
@@ -92,7 +94,7 @@ impl Default for Settings {
             name: name.into(),
             enabled: true,
             direct_input: false,
-            isolate_app: false,
+            isolate_app: id == DISCORD,
             threshold_db: -38,
             gain_db: 0,
             smoothing_ms: 30,
@@ -109,7 +111,7 @@ impl Default for Settings {
                 mode: Mode::All,
                 push_to_talk: None,
                 triggers: vec![
-                    trigger("app:discord.exe", "Discord.exe"),
+                    trigger(DISCORD, "Discord.exe"),
                     trigger(DEFAULT_INPUT, "Default communications mic"),
                 ],
                 targets: vec![],
@@ -231,7 +233,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn app_isolation_is_an_opt_in_saved_per_trigger() {
+    fn new_profiles_isolate_discord_and_preserve_a_saved_opt_out() {
+        let mut settings = Settings::default();
+        let triggers = &mut settings.profiles[0].triggers;
+        assert_eq!(triggers[0].id, "app:discord.exe");
+        assert!(triggers[0].isolate_app);
+        assert!(!triggers[1].isolate_app);
+        triggers[0].isolate_app = false;
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["profiles"][0]["triggers"][0]["isolateApp"], false);
+        assert_eq!(serde_json::from_value::<Settings>(saved).unwrap(), settings);
+    }
+
+    #[test]
+    fn older_profiles_keep_the_regular_meter_until_isolation_is_enabled() {
         let mut saved = serde_json::to_value(Settings::default()).unwrap();
         for t in saved["profiles"][0]["triggers"].as_array_mut().unwrap() {
             t.as_object_mut().unwrap().remove("isolateApp");
