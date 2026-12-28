@@ -4,7 +4,7 @@
 use crate::audio::Monitor;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
@@ -51,7 +51,9 @@ impl Volume for ISimpleAudioVolume {
 
 #[derive(Default)]
 enum Gate {
+    // Newly discovered or waiting for an unambiguous recovery match.
     #[default]
+    Pending,
     Waiting,
     Latched,
     Manual,
@@ -84,6 +86,8 @@ fn same(a: f32, b: f32) -> bool {
     (a - b).abs() < 0.00001
 }
 
+const RECOVERY_SECONDS: u64 = 7 * 86400;
+
 struct Journal {
     path: PathBuf,
     saved: BTreeMap<String, Saved>,
@@ -102,7 +106,7 @@ impl Journal {
         saved.retain(|_, entry| {
             (0.0..=1.0).contains(&entry.baseline)
                 && (0.0..entry.baseline).contains(&entry.last)
-                && now().abs_diff(entry.timestamp) < 7 * 86400
+                && now().abs_diff(entry.timestamp) < RECOVERY_SECONDS
         });
         Ok(Self {
             path,
@@ -113,20 +117,6 @@ impl Journal {
 
     fn forget(&mut self, instance: &str) {
         self.dirty |= self.saved.remove(instance).is_some();
-    }
-
-    fn adopt_orphan(&mut self, new_id: &str, group: &str, level: f32) {
-        let mut candidates = self.saved.iter().filter(|(_, entry)| entry.group == group);
-        if let Some((old, entry)) = candidates.next()
-            && same(level, entry.last)
-            && candidates.next().is_none()
-        {
-            let key = old.clone();
-            if let Some(saved) = self.saved.remove(&key) {
-                self.saved.insert(new_id.to_owned(), saved);
-                self.dirty = true;
-            }
-        }
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -153,6 +143,75 @@ impl Journal {
 }
 
 impl<V: Volume> Channel<V> {
+    // A successful write to a stale handle does not prove that Windows
+    // updated the level a replacement session will inherit. Keep the pair
+    // on disk until the app returns. Respect a slider the user already moved.
+    fn disconnect(&self, instance: &str, book: &mut Journal) {
+        if let Some(saved) = book.saved.get(instance)
+            && let Ok(level) = self.volume.read()
+        {
+            if same(level, saved.last) {
+                let _ = self.volume.write(saved.baseline);
+            } else {
+                book.forget(instance);
+            }
+        }
+    }
+
+    // Transfer the original volume before the first tick of a new session.
+    // Let drive() use it directly if ducking is still in progress, avoiding a
+    // jump to full volume. A live sibling's slider is never a recovery record.
+    fn reconnect(
+        &mut self,
+        instance: &str,
+        book: &mut Journal,
+        live: &HashSet<String>,
+        only_session: bool,
+    ) -> windows::core::Result<()> {
+        // A sibling that was already present when another session ended
+        // cannot be its replacement, even if its slider happens to match.
+        if !matches!(self.gate, Gate::Pending) {
+            return Ok(());
+        }
+        if let Some(saved) = book.saved.get(instance) {
+            if !same(self.volume.read()?, saved.last) {
+                book.forget(instance);
+            }
+            self.gate = Gate::Waiting;
+            return Ok(());
+        }
+        let mut candidates = book
+            .saved
+            .iter()
+            .filter(|(key, saved)| {
+                !self.group.is_empty() && saved.group == self.group && !live.contains(*key)
+            })
+            .peekable();
+        let Some((old, entry)) = candidates.next() else {
+            self.gate = Gate::Waiting;
+            return Ok(());
+        };
+        // If a read fails, leave the level alone and retry on the next scan.
+        let level = self.volume.read()?;
+        if !only_session || candidates.peek().is_some() {
+            if !same(level, entry.last) && !candidates.any(|(_, s)| same(level, s.last)) {
+                self.gate = Gate::Waiting;
+            }
+            return Ok(());
+        }
+        let key = old.clone();
+        if let Some(saved) = book.saved.remove(&key) {
+            // A different value is the app's new baseline. Retire the old
+            // record so a future slider change can't accidentally match it.
+            if same(level, saved.last) {
+                book.saved.insert(instance.into(), saved);
+            }
+            book.dirty = true;
+        }
+        self.gate = Gate::Waiting;
+        Ok(())
+    }
+
     fn restore(&mut self, instance: &str, book: &mut Journal) -> windows::core::Result<()> {
         self.gate = Gate::Waiting;
         if let Some(saved) = book.saved.get(instance) {
@@ -171,6 +230,9 @@ impl<V: Volume> Channel<V> {
         limits: Option<Limits>,
         peak: Option<f32>,
     ) -> Result<(), String> {
+        if matches!(self.gate, Gate::Pending) {
+            return Ok(());
+        }
         let Some(limits) = limits.filter(|l| {
             l.reduction.is_finite() && l.reduction > 0.0 && l.min.is_finite() && l.max.is_finite()
         }) else {
@@ -183,7 +245,7 @@ impl<V: Volume> Channel<V> {
             if limits.threshold_db > -80
                 && peak.is_none_or(|p| p < 10.0_f32.powf(limits.threshold_db as f32 / 20.0))
             {
-                return Ok(());
+                return self.restore(instance, book).map_err(|e| e.to_string());
             }
             self.gate = Gate::Latched;
         }
@@ -282,7 +344,7 @@ impl Mixer {
         let Some(book) = self.journal.as_mut() else {
             return;
         };
-        for (instance, binding) in &mut self.bindings {
+        self.bindings.retain(|instance, binding| {
             let meter = monitor
                 .playback
                 .get(binding.output)
@@ -290,6 +352,14 @@ impl Mixer {
                 .and_then(|sessions| sessions.get(binding.index))
                 .filter(|m| m.id == binding.source);
             let limits = meter.and_then(|m| plan.get(&m.id)).copied();
+            // A fade can finish before the next discovery scan. Once the
+            // process exits, preserve the last level it could have inherited.
+            if (limits.is_some() || book.saved.contains_key(instance))
+                && meter.is_none_or(|m| m.playback_ended())
+            {
+                binding.channel.disconnect(instance, book);
+                return false;
+            }
             // The display peak can include audio from before this duck began.
             if let Err(error) =
                 binding
@@ -298,7 +368,8 @@ impl Mixer {
             {
                 self.warning = Some(format!("{} volume: {error}", binding.source));
             }
-        }
+            true
+        });
         if let Err(error) = book.flush() {
             self.warning = Some(format!("Volume recovery unavailable: {error}"));
         }
@@ -319,7 +390,7 @@ impl Mixer {
                 let Some(session) = &meter.session else {
                     continue;
                 };
-                if meter.id.is_empty() {
+                if meter.id.is_empty() || meter.playback_ended() {
                     continue;
                 }
                 // SAFETY: Both IDs are COM-allocated, NUL-terminated strings.
@@ -354,16 +425,18 @@ impl Mixer {
                 );
             }
         }
-        for (id, mut stale) in old {
-            if let Err(error) = stale.channel.restore(&id, book) {
-                self.warning = Some(format!("Waiting to restore a disconnected app: {error}"));
-            }
+        for (id, stale) in old {
+            stale.channel.disconnect(&id, book);
         }
         // Windows can carry a session level into another instance. Only match
         // an unambiguous successor, and only on an exact level match.
-        if book.saved.is_empty() {
-            return;
-        }
+        let live: HashSet<_> = self.bindings.keys().cloned().collect();
+        let before = book.saved.len();
+        let time = now();
+        book.saved.retain(|id, entry| {
+            live.contains(id) || time.abs_diff(entry.timestamp) < RECOVERY_SECONDS
+        });
+        book.dirty |= before != book.saved.len();
         let mut counts = HashMap::new();
         for binding in self.bindings.values() {
             *counts
@@ -372,18 +445,16 @@ impl Mixer {
         }
         for (id, binding) in &mut self.bindings {
             let channel = &mut binding.channel;
-            if !matches!(channel.gate, Gate::Waiting) {
-                continue;
-            }
-            if !book.saved.contains_key(id)
-                && !channel.group.is_empty()
-                && counts.get(&channel.group) == Some(&1)
-                && let Ok(level) = channel.volume.read()
-            {
-                book.adopt_orphan(id, &channel.group, level);
-            }
-            if let Err(error) = channel.restore(id, book) {
-                self.warning = Some(format!("Could not restore volume: {error}"));
+            let only_session = counts.get(&channel.group) == Some(&1);
+            if let Err(error) = channel.reconnect(id, book, &live, only_session) {
+                self.warning = Some(format!(
+                    "Could not check the returning app's volume: {error}"
+                ));
+            } else if matches!(channel.gate, Gate::Pending) {
+                let app = binding.source.trim_start_matches("app:");
+                self.warning = Some(format!(
+                    "Multiple sessions match {app}. Check its volume in the Windows mixer."
+                ));
             }
         }
     }
@@ -439,6 +510,14 @@ mod tests {
             volume: Cell::new(0.8),
             group: "app".into(),
             gate: Gate::Waiting,
+        }
+    }
+
+    fn opening(level: f32) -> Channel<Cell<f32>> {
+        Channel {
+            volume: Cell::new(level),
+            gate: Gate::default(),
+            ..channel()
         }
     }
 
@@ -530,18 +609,160 @@ mod tests {
     }
 
     #[test]
-    fn saved_level_only_follows_a_matching_replacement() {
-        let mut app = channel();
+    fn close_and_reopen_during_a_duck_never_stacks_the_reduction() {
         let mut book = scratch();
+        let mut app = channel();
+        app.volume.set(1.0);
+        let duck = Some(Limits {
+            reduction: 0.8,
+            ..DUCK
+        });
+        app.drive("first", &mut book, duck, None).unwrap();
+        let mut previous = "first";
+        for id in ["second", "third", "fourth"] {
+            // Simulate Windows copying the slider before cDuck learns about
+            // the exit. The old handle still accepts writes independently.
+            let mut next = opening(app.volume.get());
+            app.disconnect(previous, &mut book);
+            assert_eq!(app.volume.get(), 1.0);
+            next.reconnect(id, &mut book, &HashSet::new(), true)
+                .unwrap();
+            assert!(same(next.volume.get(), 0.2));
+            next.drive(id, &mut book, duck, None).unwrap();
+            assert!(same(next.volume.get(), 0.2));
+            assert_eq!(book.saved.len(), 1);
+            previous = id;
+            app = next;
+        }
+        app.drive(previous, &mut book, None, None).unwrap();
+        assert_eq!(app.volume.get(), 1.0);
+        book.flush().unwrap();
+        assert!(!book.path.exists());
+    }
+
+    #[test]
+    fn closing_mid_fade_recovers_the_original_after_a_controller_restart() {
+        let dir = std::env::temp_dir().join(format!("cduck-restart-{:?}", GUID::new().unwrap()));
+        let mut book = Journal::open(&dir).unwrap();
+        let mut app = channel();
         app.drive("old", &mut book, Some(DUCK), None).unwrap();
-        book.saved = serde_json::from_slice(&fs::read(&book.path).unwrap()).unwrap();
-        book.adopt_orphan("new", "elsewhere", app.volume.get());
-        book.adopt_orphan("new", "app", 0.7);
+        app.drive(
+            "old",
+            &mut book,
+            Some(Limits {
+                reduction: 0.25,
+                ..DUCK
+            }),
+            None,
+        )
+        .unwrap();
+        let inherited = app.volume.get();
+        app.disconnect("old", &mut book);
+        book.flush().unwrap();
+        drop(book);
+        let mut book = Journal::open(&dir).unwrap();
+        let mut other = opening(inherited);
+        other.group = "different".into();
+        other
+            .reconnect("other", &mut book, &HashSet::new(), true)
+            .unwrap();
         assert!(book.saved.contains_key("old"));
-        book.adopt_orphan("new", "app", app.volume.get());
-        app.restore("new", &mut book).unwrap();
-        assert_eq!(app.volume.get(), 0.8);
+        assert!(same(other.volume.get(), 0.6));
+        let mut next = opening(inherited);
+        next.reconnect("new", &mut book, &HashSet::new(), true)
+            .unwrap();
+        next.drive("new", &mut book, None, None).unwrap();
+        assert_eq!(next.volume.get(), 0.8);
+        book.flush().unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn changed_volume_on_reopen_supersedes_the_old_baseline() {
+        let mut book = scratch();
+        let mut old = channel();
+        old.drive("old", &mut book, Some(DUCK), None).unwrap();
+        old.disconnect("old", &mut book);
+        let mut app = opening(0.45);
+        app.reconnect("new", &mut book, &HashSet::new(), true)
+            .unwrap();
         assert!(book.saved.is_empty());
+        app.drive("new", &mut book, Some(DUCK), None).unwrap();
+        assert!(same(app.volume.get(), 0.18));
+        app.restore("new", &mut book).unwrap();
+        assert_eq!(app.volume.get(), 0.45);
+        book.flush().unwrap();
+    }
+
+    #[test]
+    fn manual_change_before_closing_is_left_alone() {
+        let mut book = scratch();
+        let mut app = channel();
+        app.drive("old", &mut book, Some(DUCK), None).unwrap();
+        app.volume.set(0.25);
+        app.disconnect("old", &mut book);
+        assert_eq!(app.volume.get(), 0.25);
+        assert!(book.saved.is_empty());
+        book.flush().unwrap();
+    }
+
+    #[test]
+    fn a_sibling_that_was_already_open_cannot_claim_a_matching_volume() {
+        let mut book = scratch();
+        let mut old = channel();
+        old.drive("old", &mut book, Some(DUCK), None).unwrap();
+        let mut other = opening(old.volume.get());
+        let live = HashSet::from(["old".to_owned(), "other".to_owned()]);
+        other.reconnect("other", &mut book, &live, false).unwrap();
+        assert!(matches!(other.gate, Gate::Waiting));
+        old.disconnect("old", &mut book);
+        other
+            .reconnect("other", &mut book, &HashSet::new(), true)
+            .unwrap();
+        other.drive("other", &mut book, None, None).unwrap();
+        assert!(same(other.volume.get(), 0.32));
+        assert!(book.saved.contains_key("old"));
+        book.forget("old");
+        book.flush().unwrap();
+    }
+
+    #[test]
+    fn same_instance_with_an_already_restored_slider_can_be_ducked_again() {
+        let mut book = scratch();
+        let mut old = channel();
+        old.drive("same", &mut book, Some(DUCK), None).unwrap();
+        old.disconnect("same", &mut book);
+        let mut back = opening(old.volume.get());
+        back.reconnect("same", &mut book, &HashSet::new(), true)
+            .unwrap();
+        back.drive("same", &mut book, Some(DUCK), None).unwrap();
+        assert!(same(back.volume.get(), 0.32));
+        back.drive("same", &mut book, None, None).unwrap();
+        assert_eq!(back.volume.get(), 0.8);
+        book.flush().unwrap();
+    }
+
+    #[test]
+    fn two_live_replacements_wait_until_the_owner_is_clear() {
+        let mut book = scratch();
+        let mut old = channel();
+        old.drive("old", &mut book, Some(DUCK), None).unwrap();
+        let mut next = opening(old.volume.get());
+        old.disconnect("old", &mut book);
+        next.reconnect("new", &mut book, &HashSet::new(), false)
+            .unwrap();
+        next.drive("new", &mut book, Some(DUCK), None).unwrap();
+        assert!(same(next.volume.get(), 0.32));
+        assert!(book.saved.contains_key("old"));
+        next.reconnect("new", &mut book, &HashSet::new(), true)
+            .unwrap();
+        let threshold = Limits {
+            threshold_db: -20,
+            ..DUCK
+        };
+        next.drive("new", &mut book, Some(threshold), Some(0.01))
+            .unwrap();
+        assert_eq!(next.volume.get(), 0.8);
         book.flush().unwrap();
     }
 
@@ -552,7 +773,12 @@ mod tests {
         let mut book = scratch();
         first.drive("one", &mut book, Some(DUCK), None).unwrap();
         second.drive("two", &mut book, Some(DUCK), None).unwrap();
-        book.adopt_orphan("three", "app", first.volume.get());
+        let mut third = opening(first.volume.get());
+        third
+            .reconnect("three", &mut book, &HashSet::new(), true)
+            .unwrap();
+        third.drive("three", &mut book, Some(DUCK), None).unwrap();
+        assert!(same(third.volume.get(), 0.32));
         assert!(!book.saved.contains_key("three"));
         first.restore("one", &mut book).unwrap();
         second.restore("two", &mut book).unwrap();

@@ -5,7 +5,7 @@ use crate::{config::Profile, mic};
 use std::path::Path;
 use windows::Win32::{
     Devices::FunctionDiscovery::PKEY_Device_FriendlyName,
-    Foundation::S_OK,
+    Foundation::{HANDLE, S_OK, STILL_ACTIVE},
     Media::Audio::{
         AudioSessionStateActive, AudioSessionStateExpired, DEVICE_STATE_ACTIVE, EDataFlow,
         Endpoints::IAudioEndpointVolume, Endpoints::IAudioMeterInformation, IAudioSessionControl,
@@ -15,7 +15,7 @@ use windows::Win32::{
     System::{
         Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, STGM_READ},
         Threading::{
-            OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+            GetExitCodeProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
             QueryFullProcessImageNameW,
         },
     },
@@ -49,6 +49,7 @@ pub struct Meter {
     input_volume: Option<IAudioEndpointVolume>,
     app_volume: Option<ISimpleAudioVolume>,
     pid: Option<u32>,
+    owner: Option<Owned<HANDLE>>,
 }
 
 impl Meter {
@@ -65,6 +66,7 @@ impl Meter {
             app_volume: None,
             session: None,
             pid: None,
+            owner: None,
         }
     }
 
@@ -136,6 +138,18 @@ impl Meter {
             // SAFETY: The audio worker owns this live Windows session.
             unsafe { session.GetState() }.is_ok_and(|s| s == AudioSessionStateActive)
         })
+    }
+
+    // The process can close between discovery scans, even while the session's
+    // volume interface still accepts writes. A paused player is still alive.
+    pub fn playback_ended(&self) -> bool {
+        self.owner
+            .as_ref()
+            .is_some_and(|owner| process_exited(**owner))
+            || self.session.as_ref().is_some_and(|session| {
+                // SAFETY: The audio worker holds the session throughout the query.
+                unsafe { session.GetState() }.is_ok_and(|state| state == AudioSessionStateExpired)
+            })
     }
 
     pub fn muted(&self) -> bool {
@@ -325,21 +339,27 @@ fn session_meter(control: IAudioSessionControl) -> Result<Option<Meter>> {
         return Ok(None);
     }
     // S_FALSE is also a successful call, but only S_OK means system sounds.
-    let (name, pid, id) = if unsafe { session.IsSystemSoundsSession() } == S_OK {
-        ("System sounds".to_owned(), None, "system".to_owned())
+    let (name, pid, id, owner) = if unsafe { session.IsSystemSoundsSession() } == S_OK {
+        ("System sounds".to_owned(), None, "system".to_owned(), None)
     } else {
         let pid = unsafe { session.GetProcessId()? };
-        let name = process_name(pid);
+        let (name, owner) = process_info(pid).unzip();
         let id = name
             .as_ref()
             .map(|name| format!("app:{}", name.to_lowercase()))
             .unwrap_or_default();
-        (name.unwrap_or_else(|| "Unknown app".into()), Some(pid), id)
+        (
+            name.unwrap_or_else(|| "Unknown app".into()),
+            Some(pid),
+            id,
+            owner,
+        )
     };
     Ok(Some(Meter {
         id,
         name,
         pid,
+        owner,
         peak: None,
         latest: None,
         input_device: None,
@@ -351,8 +371,15 @@ fn session_meter(control: IAudioSessionControl) -> Result<Option<Meter>> {
     }))
 }
 
-fn process_name(pid: u32) -> Option<String> {
-    // SAFETY: Owned closes the new handle on every return path. Windows gets
+fn process_exited(process: HANDLE) -> bool {
+    let mut code = 0;
+    // SAFETY: The caller holds a query handle to the original process, so
+    // a reused PID cannot redirect this check to another application.
+    unsafe { GetExitCodeProcess(process, &mut code) }.is_ok() && code != STILL_ACTIVE.0 as u32
+}
+
+fn process_info(pid: u32) -> Option<(String, Owned<HANDLE>)> {
+    // SAFETY: Owned keeps the query handle alive until the next scan. Windows gets
     // the exact writable buffer size in UTF-16 code units, including room for NUL.
     let process =
         unsafe { Owned::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?) };
@@ -368,7 +395,10 @@ fn process_name(pid: u32) -> Option<String> {
         .ok()?;
     }
     let path = String::from_utf16_lossy(&buffer[..len as usize]);
-    Some(Path::new(&path).file_name()?.to_string_lossy().into_owned())
+    Some((
+        Path::new(&path).file_name()?.to_string_lossy().into_owned(),
+        process,
+    ))
 }
 
 #[cfg(test)]
@@ -445,14 +475,30 @@ mod tests {
     #[test]
     fn shows_only_the_executable_name() {
         let expected = std::env::current_exe().unwrap();
-        assert_eq!(
-            process_name(std::process::id()).as_deref(),
-            expected.file_name().unwrap().to_str()
-        );
+        let (name, owner) = process_info(std::process::id()).unwrap();
+        assert!(!process_exited(*owner));
+        assert_eq!(Some(name.as_str()), expected.file_name().unwrap().to_str());
+    }
+
+    #[test]
+    fn notices_a_process_exit_before_the_next_scan() {
+        use std::{
+            os::windows::{io::AsRawHandle, process::CommandExt},
+            process::{Command, Stdio},
+        };
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(Stdio::null())
+            .creation_flags(0x08000000) // CREATE_NO_WINDOW
+            .spawn()
+            .unwrap();
+        let handle = HANDLE(child.as_raw_handle());
+        assert!(child.wait().unwrap().success());
+        assert!(process_exited(handle));
     }
 
     #[test]
     fn inaccessible_process_has_no_name() {
-        assert_eq!(process_name(0), None);
+        assert!(process_info(0).is_none());
     }
 }

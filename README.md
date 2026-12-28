@@ -1,6 +1,6 @@
 # cDuck
 
-**cDuck v0.7.1** lowers games and music while you hold a push-to-talk key or
+**cDuck v0.7.2** lowers games and music while you hold a push-to-talk key or
 when your microphone or voice chat gets loud. It returns each app to its
 previous volume when the conversation stops. By default it reads Windows
 peak meters without opening the mic. Any sound above the threshold
@@ -103,7 +103,10 @@ Each profile has its own triggers, target mode, exclusions and response curve.
   process IDs after a restart. Add a running app or enter its executable name.
   The default microphone follows the Windows communications input. You can
   also pick a specific input. The sliders icon on each row opens detection
-  gain, smoothing and a custom reduction for that trigger.
+  gain, smoothing and a custom reduction for that trigger. Click the trash
+  icon to remove it, then **Undo** to put it back before your next edit.
+  In **All except triggers**, a removed app can be ducked again. Use its
+  switch instead to pause detection and keep it protected.
 - **Targets** can have individual minimum and maximum mixer levels while
   ducked. The floor never turns up a quiet app. An optional target threshold
   delays the change until that app makes sound above the chosen level.
@@ -164,9 +167,24 @@ playback sessions are eligible as soon as cDuck discovers them. Only playback
 sessions are adjusted. The input and device master volumes stay unchanged.
 
 If you move a mixer slider while ducked, your adjustment wins for that event.
-Exit normally to restore your previous levels. After a crash cDuck attempts
-to recover the last levels it set from `volumes.json` on the next controller
-launch. Check the Windows mixer after a forced shutdown, especially mid-fade.
+Exit normally to restore your previous levels.
+
+### What if an app closes while ducked?
+
+Windows can [remember a playback session's volume](https://learn.microsoft.com/en-us/windows/win32/coreaudio/audio-sessions)
+when an app closes. cDuck saves the original volume and the last level it
+set in `volumes.json`. If a game closes at 20% after starting at 100%, cDuck
+can recognize that 20% when the game returns. During the same 80% reduction,
+the game stays at 20% and returns to 100% when ducking ends. A game that
+started at 70% returns to 70%.
+
+cDuck has to be running to apply the recovery. It keeps pending records for
+up to seven days, including across cDuck restarts. It looks for the same
+Windows session or a single matching replacement with the expected level.
+If several sessions could match, cDuck leaves that level alone until it can
+identify the match. A different slider value takes priority. Check the
+Windows mixer if an app changes audio devices, another program also changes
+volumes, or cDuck is forced to exit during a fade.
 
 ## Read the meters
 

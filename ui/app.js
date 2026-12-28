@@ -34,6 +34,7 @@ function send(type, data = {}) {
 }
 
 function save(redraw = true, startWithWindows) {
+  clearTriggerUndo();
   // JSON omits undefined, so ordinary profile edits never change the shortcut.
   send('save', { settings, startWithWindows });
   if (redraw) render();
@@ -136,6 +137,31 @@ function empty(title, help) {
   return box;
 }
 
+// Undo applies only until the next settings edit. The source could then be
+// a target, an exclusion or a trigger in a different profile.
+function clearTriggerUndo() {
+  $('triggerUndo').hidden = true;
+  $('undoRemoval').onclick = null;
+}
+
+function removeTrigger(item) {
+  const list = profile().triggers;
+  const index = list.indexOf(item);
+  if (index < 0) return;
+  list.splice(index, 1);
+  save();
+
+  $('triggerUndo').hidden = false;
+  $('removedTrigger').textContent = 'Removed ' + appName(item);
+  $('removedTrigger').title = item.name;
+  $('undoRemoval').onclick = () => {
+    list.splice(index, 0, item);
+    save();
+    triggerRows[index].box.querySelector('.switch').focus();
+  };
+  $('undoRemoval').focus();
+}
+
 function triggerRow(t) {
   const box = element('div', 'source');
   const row = element('div', 'row');
@@ -146,7 +172,9 @@ function triggerRow(t) {
     box.classList.toggle('off', !on);
     save(false);
   });
-  row.append(avatar(t), block, enabled, tool('Edit ' + t.name, 'tune', () => editTrigger(t)));
+  row.append(avatar(t), block, enabled,
+    tool('Edit ' + t.name, 'tune', () => editTrigger(t)),
+    tool('Remove trigger ' + t.name, 'delete', () => removeTrigger(t)));
   const bar = element('div', 'meter');
   const label = element('div', 'meter-caption');
   const reading = element('span', '', 'Level');
@@ -544,7 +572,7 @@ function editTrigger(item) {
       'Otherwise use the profile reduction of ' + p.reduction + '%.'),
     reduction
   ], [
-    remove(() => { p.triggers = p.triggers.filter(other => other !== item); apply(); }),
+    remove(() => { close(); removeTrigger(item); }),
     cancel(), action('Save', () => {
       if (p.triggers.some(other => other !== item && other.id === t.id)) {
         return message('This device is already a trigger.');
@@ -784,6 +812,7 @@ $('tray').onclick = () => send('tray');
 $('test').onclick = () => send('test');
 $('pushToTalk').onclick = editPushToTalk;
 $('triggerAdd').onclick = () => chooseSource('trigger');
+$('dismissRemoval').onclick = () => { clearTriggerUndo(); $('triggerAdd').focus(); };
 $('targetAdd').onclick = () => chooseSource('target');
 $('advanced').onclick = advanced;
 $('exclusions').onclick = exclusions;
@@ -795,6 +824,7 @@ window.cduckPreferences = preferences;
 window.cduckSettings = value => {
   if (settings && JSON.stringify(settings) === JSON.stringify(value)) return;
   if ($('popup').open) close();
+  clearTriggerUndo();
   settings = value;
   document.body.inert = false;
   render();
