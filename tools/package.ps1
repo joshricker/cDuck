@@ -1,6 +1,6 @@
 # GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
 
-# Produce matching Windows x64 and source ZIPs.
+# Produce matching Windows x64 and source ZIPs and their SHA-256 checksums.
 param([string]$OutputDirectory)
 
 $ErrorActionPreference = 'Stop'
@@ -13,6 +13,12 @@ try {
     $project = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw 'Could not read Cargo metadata.' }
     $version = $project.packages[0].version
+    $sysroot = rustc --print sysroot
+    if ($LASTEXITCODE) { throw 'Could not locate the Rust toolchain.' }
+    $rustNotices = Join-Path $sysroot 'share\doc\rust\COPYRIGHT-library.html'
+    if (!(Test-Path -LiteralPath $rustNotices -PathType Leaf)) {
+        throw 'Missing Rust standard library notices. Install rust-docs for this toolchain before packaging.'
+    }
     # Apply path remapping to dependencies too. Their panic messages can embed
     # absolute paths from the builder's Cargo cache. Preserve spaces in paths.
     $flags = @(
@@ -48,7 +54,7 @@ try {
     $source = Join-Path $out.FullName "cDuck-v$version-source.zip"
     $docs = & (Join-Path $PSScriptRoot 'source.ps1') -Destination $source
     $zip = Join-Path $out.FullName "cDuck-v$version-windows-x64.zip"
-    $files = $exe, $notices, 'README.md', 'CHANGELOG.md', 'DEVELOPMENT.md', 'LICENSE', 'WEBVIEW2-EXCEPTION.txt'
+    $files = $exe, $notices, $rustNotices, 'README.md', 'CHANGELOG.md', 'DEVELOPMENT.md', 'LICENSE', 'WEBVIEW2-EXCEPTION.txt'
     Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
     # Keep README links usable offline without collecting unlisted local files.
     $archive = [IO.Compression.ZipFile]::Open($zip, 'Update')
@@ -58,7 +64,13 @@ try {
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $path, $name, 'Optimal')
         }
     } finally { $archive.Dispose() }
-    Get-Item -LiteralPath $zip, $source
+    $checksums = Join-Path $out.FullName "cDuck-v$version-SHA256SUMS.txt"
+    $lines = foreach ($file in $zip, $source) {
+        $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$hash  $([IO.Path]::GetFileName($file))"
+    }
+    [IO.File]::WriteAllText($checksums, ($lines -join "`n") + "`n", [Text.Encoding]::ASCII)
+    Get-Item -LiteralPath $zip, $source, $checksums
 }
 finally {
     $env:CARGO_ENCODED_RUSTFLAGS = $originalFlags

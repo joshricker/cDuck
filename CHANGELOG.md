@@ -1,13 +1,17 @@
 # cDuck changelog
 
-## Unreleased
+## 0.7.5
+
+This release updates the distribution and documentation. Ducking behavior
+and saved profiles are unchanged from 0.7.4.
 
 - Added an illustrated [user guide](docs/GUIDE.md) with Discord, microphone
   and push-to-talk setup. Both ZIPs include the guide and its screenshots.
 - Licensed cDuck under [GNU GPL v3 only](LICENSE) with an
   [additional permission for WebView2](WEBVIEW2-EXCEPTION.txt).
-- Packaging now checks for local build paths, includes Microsoft's WebView2
-  notices and creates a separate source ZIP for each Windows build.
+- Packaging now checks for local build paths and includes the WebView2 and
+  Rust standard library notices. Each Windows ZIP comes with a matching
+  source ZIP and SHA-256 checksums.
 
 ## 0.7.4
 

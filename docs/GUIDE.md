@@ -7,12 +7,14 @@ and a game the target. Either side of the conversation will lower the game.
 [First call](#get-started) · [Discord](#discord-audio-isolation) ·
 [Microphone](#if-the-microphone-stays-silent) · [Push to talk](#use-push-to-talk) ·
 [Profiles](#profiles-triggers-and-targets) · [Volume](#volume-and-timing) ·
-[Startup](#start-with-windows) · [Updating](#updating-from-an-earlier-version)
+[Startup](#start-with-windows) · [Updating](#updating-from-an-earlier-version) ·
+[Privacy](#privacy-and-local-data)
 
 ## Get started
 
-1. [Build cDuck](../DEVELOPMENT.md) on Windows x64. If you already have a
-   Windows ZIP, extract it to a folder you plan to keep. Open **cDuck.exe**
+1. Download the ZIP ending in **-windows-x64.zip** from the
+   [latest release](https://github.com/joshricker/cDuck/releases/latest).
+   Extract it to a folder you plan to keep. Open **cDuck.exe**
    on the PC where you play games and take calls. The executable is unsigned
    and uses the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 2. Play music or start a game. In **Targets**, choose **All except triggers**
@@ -214,6 +216,27 @@ the shortcut. If Windows has disabled the startup entry, check
    move the Discord meter, click the sliders beside **Discord**, enable
    **Isolate app audio** and click **Save**.
 
+## Privacy and local data
+
+cDuck checks audio levels on your PC. Isolated app audio and direct mic
+metering read samples in memory and discard them after measuring the level.
+cDuck doesn't save or upload audio. **Direct mic metering** can keep the
+mic open outside calls, even with Discord muted. Disable the trigger or
+quit cDuck to stop it.
+
+By default cDuck stores its data in `%APPDATA%\cDuck`.
+
+| Item | What it contains |
+| --- | --- |
+| `settings.json` | Profiles, selected apps and devices, keyboard or mouse bindings and preferences. |
+| `volumes.json` | Windows audio session identifiers, volume levels and timestamps for pending restores. These identifiers may contain local paths. |
+| `WebView2` | The local browser profile used to display the desktop window. |
+
+Keep these files private. To remove cDuck, disable **Start with Windows**,
+save and choose **Quit cDuck** to restore volumes. You can then delete
+the files you extracted and, if you want to discard your profiles and any pending
+volume restores, its data folder.
+
 ## Help and source code
 
 [Report a bug](https://github.com/joshricker/cDuck/issues/new?template=bug-report.yml)
@@ -222,7 +245,8 @@ details, private chat, device IDs and full settings files.
 
 See the [developer guide](../DEVELOPMENT.md) for build instructions and
 command-line options, or the [changelog](../CHANGELOG.md) for version history.
-The Windows ZIP includes `ThirdPartyNotices.txt` for bundled dependencies.
+The Windows ZIP includes `ThirdPartyNotices.txt` for bundled dependencies
+and `COPYRIGHT-library.html` for the Rust standard library.
 
 ## License
 

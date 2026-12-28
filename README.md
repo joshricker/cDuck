@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="DEVELOPMENT.md"><img src="docs/images/windows.svg" alt="Build for Windows x64"></a>
-  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.7.4"></a>
+  <a href="https://github.com/joshricker/cDuck/releases/latest"><img src="docs/images/windows.svg" alt="Download for Windows x64"></a>
+  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.7.5"></a>
   <a href="LICENSE"><img src="docs/images/license.svg" alt="GNU GPL v3 only"></a>
 </p>
 
@@ -12,7 +12,7 @@
 When the call goes quiet, each app fades back to its own volume.
 Use your microphone, Discord, or a push-to-talk key to trigger the change.
 
-[**Get started**](#get-started) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
+[**Download for Windows**](https://github.com/joshricker/cDuck/releases/latest) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
 
 ![cDuck’s Gaming profile with Discord triggering an 80% reduction while the microphone stays below its threshold](docs/images/cduck.png)
 
@@ -21,15 +21,14 @@ from 60% to 12%. Discord stays at its original volume.*
 
 ## Get started
 
-To build cDuck on **Windows x64**, install [Rust](https://rust-lang.org/tools/install/),
-[C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-with **Desktop development with C++**, and the
-[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-Clone the repository, open PowerShell in the `cDuck` folder and run
+Download the ZIP ending in **-windows-x64.zip** from the
+[latest release](https://github.com/joshricker/cDuck/releases/latest).
+Extract it to a folder you plan to keep and open **cDuck.exe**.
+The app uses the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+The executable is unsigned. The release includes SHA-256 checksums and
+matching source code.
 
-```powershell
-cargo run --locked
-```
+[Updating an earlier version?](docs/GUIDE.md#updating-from-an-earlier-version)
 
 1. **Start a call and play some music.** The default profile watches Discord
    and your Windows communications microphone. Ducking starts on.
@@ -42,7 +41,7 @@ cargo run --locked
 Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> to pause or resume.
 Closing the window sends cDuck to the tray by default. Choose **Quit cDuck** to exit.
 
-[Build a standalone executable](DEVELOPMENT.md) · [Start with Windows](docs/GUIDE.md#start-with-windows)
+[Build from source](DEVELOPMENT.md) · [Start with Windows](docs/GUIDE.md#start-with-windows) · [Privacy](docs/GUIDE.md#privacy-and-local-data)
 
 ## Set up your call
 

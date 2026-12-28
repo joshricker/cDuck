@@ -25,7 +25,7 @@ The executable embeds the window, artwork and tray icon.
 | `cargo run -- --settings` | Create a settings file if needed and print its location |
 | `cargo run -- --duck` | Start ducking in an interactive terminal. Press Q to restore and exit |
 | `cargo build --release --locked` | Build `target\release\cDuck.exe` for Windows |
-| `.\tools\package.ps1` | Build the Windows x64 ZIP and its matching source ZIP in `target` |
+| `.\tools\package.ps1` | Build the Windows x64 ZIP, its matching source ZIP and checksums in `target` |
 
 For the interactive console, press **Q** or **Esc** to exit and use the
 **Up** and **Down** arrows to scroll. Quit the desktop app before using
@@ -33,19 +33,26 @@ For the interactive console, press **Q** or **Esc** to exit and use the
 
 ## Packaging for Windows x64
 
-Run `.\tools\package.ps1` in PowerShell 7 on a Windows x64 MSVC host. Use
+Run `.\tools\package.ps1` in PowerShell 7 on a Windows x64 MSVC host.
+Packaging includes the Rust toolchain's standard library notices. If you
+installed a minimal toolchain, run `rustup component add rust-docs` first. Use
 `-OutputDirectory target\preview` to keep a local build separate from
 previously packaged files. Distribute both ZIPs together for each version.
 Both include the unmodified GNU GPL v3 text and the
 [WebView2 additional permission](WEBVIEW2-EXCEPTION.txt).
 
 - `cDuck-v<version>-windows-x64.zip` contains the app, illustrated guides,
-  changelog, GNU GPL version 3 and third-party notices.
+  changelog, GNU GPL version 3, third-party notices and the Rust standard
+  library's `COPYRIGHT-library.html`.
 - `cDuck-v<version>-source.zip` contains the project files selected by
   `Cargo.toml`, build scripts, this guide and the original Windows dependency
   archives under `crates/`. Each `.crate` is a gzip-compressed tar archive.
   Extract the source ZIP and run `cargo build --release --locked` in its root
   to rebuild. Cargo uses its own cache and downloads missing packages.
+- `cDuck-v<version>-SHA256SUMS.txt` lists the SHA-256 hash of each ZIP.
+  Upload all three files to the same release. To verify a downloaded ZIP,
+  run `Get-FileHash -Algorithm SHA256` followed by the file path in PowerShell
+  and compare the result with the line for that file.
 
 When bumping the version in `Cargo.toml`, update the source badge in
 `docs/images/version.svg`, its alt text in `README.md` and the changelog.

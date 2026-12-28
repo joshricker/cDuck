@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="99" height="22" role="img" aria-label="Source 0.7.4">
+<svg xmlns="http://www.w3.org/2000/svg" width="99" height="22" role="img" aria-label="Source 0.7.5">
   <rect width="99" height="22" rx="5" fill="#303640"/>
   <path fill="#ffce5a" d="M54 0h40q5 0 5 5v12q0 5-5 5h-40z"/>
   <g text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="12" font-weight="600">
     <text x="27" y="15" fill="#fff">Source</text>
-    <text x="76.5" y="15" fill="#111418">0.7.4</text>
+    <text x="76.5" y="15" fill="#111418">0.7.5</text>
   </g>
 </svg>
