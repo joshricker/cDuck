@@ -1,0 +1,247 @@
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashSet,
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+pub const DEFAULT_INPUT: &str = "input:default";
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub active: usize,
+    pub profiles: Vec<Profile>,
+    pub close_to_tray: bool,
+    pub minimize_to_tray: bool,
+    pub start_minimized: bool,
+    pub hotkey: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Profile {
+    pub name: String,
+    pub mode: Mode,
+    pub triggers: Vec<Trigger>,
+    pub targets: Vec<Target>,
+    pub exclusions: Vec<Source>,
+    pub reduction: u32,
+    pub attack_ms: u32,
+    pub hold_ms: u32,
+    pub release_ms: u32,
+    pub curve: Curve,
+    pub confirm_ms: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    All,
+    Selected,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Curve {
+    Smooth,
+    Linear,
+    Fast,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Source {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Trigger {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub threshold_db: i32,
+    pub gain_db: i32,
+    pub smoothing_ms: u32,
+    pub reduction: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Target {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub min: u32,
+    pub max: u32,
+    pub threshold_db: i32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        let trigger = |id: &str, name: &str| Trigger {
+            id: id.into(),
+            name: name.into(),
+            enabled: true,
+            threshold_db: -38,
+            gain_db: 0,
+            smoothing_ms: 30,
+            reduction: None,
+        };
+        Self {
+            active: 0,
+            close_to_tray: true,
+            minimize_to_tray: false,
+            start_minimized: false,
+            hotkey: true,
+            profiles: vec![Profile {
+                name: "Default".into(),
+                mode: Mode::All,
+                triggers: vec![
+                    trigger("app:discord.exe", "Discord.exe"),
+                    trigger(DEFAULT_INPUT, "Default communications mic"),
+                ],
+                targets: vec![],
+                exclusions: vec![],
+                reduction: 60,
+                attack_ms: 100,
+                hold_ms: 500,
+                release_ms: 750,
+                curve: Curve::Smooth,
+                confirm_ms: 40,
+            }],
+        }
+    }
+}
+
+fn invalid(reason: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, reason)
+}
+
+fn valid_text(s: &str) -> bool {
+    !s.trim().is_empty() && !s.contains(char::is_control)
+}
+
+fn validate_sources<'a>(ids: impl Iterator<Item = &'a str>, allow_input: bool) -> io::Result<()> {
+    let mut seen = HashSet::new();
+    for id in ids {
+        let valid = id == "system"
+            || (allow_input && id.strip_prefix("input:").is_some_and(valid_text))
+            || id.strip_prefix("app:").is_some_and(|s| {
+                valid_text(s) && !s.contains(['/', '\\']) && s == s.to_lowercase()
+            });
+        if !valid || !seen.insert(id) {
+            return Err(invalid(
+                "Missing, invalid or duplicate audio source. Use lowercase app IDs.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+impl Settings {
+    pub fn profile(&self) -> &Profile {
+        &self.profiles[self.active]
+    }
+
+    pub fn validate(&self) -> io::Result<()> {
+        if self.profiles.len() > 32 || self.active >= self.profiles.len() {
+            return Err(invalid("Select a valid profile (up to 32 profiles)."));
+        }
+        for p in &self.profiles {
+            if !valid_text(&p.name) || p.name.chars().count() > 48 {
+                return Err(invalid("Profile names must contain 1 to 48 characters."));
+            }
+            if p.reduction > 100
+                || p.attack_ms > 2000
+                || p.hold_ms > 5000
+                || p.release_ms > 5000
+                || p.confirm_ms > 5000
+            {
+                return Err(invalid("Reduction or timing is out of range."));
+            }
+            validate_sources(p.triggers.iter().map(|t| t.id.as_str()), true)?;
+            validate_sources(p.targets.iter().map(|t| t.id.as_str()), false)?;
+            validate_sources(p.exclusions.iter().map(|s| s.id.as_str()), false)?;
+            for t in &p.triggers {
+                if !(-80..=0).contains(&t.threshold_db)
+                    || !(-20..=20).contains(&t.gain_db)
+                    || t.smoothing_ms > 500
+                    || t.reduction.is_some_and(|r| r > 100)
+                {
+                    return Err(invalid("Trigger sensitivity or reduction is out of range."));
+                }
+            }
+            for t in &p.targets {
+                if t.min > t.max || t.max > 100 || !(-80..=0).contains(&t.threshold_db) {
+                    return Err(invalid("Target limits or threshold are out of range."));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn load(dir: &Path) -> io::Result<Self> {
+        let bytes = match fs::read(dir.join("settings.json")) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(e),
+        };
+        let settings: Self = serde_json::from_slice(&bytes).map_err(|e| invalid(&e.to_string()))?;
+        settings.validate()?;
+        Ok(settings)
+    }
+
+    pub fn save(&self, dir: &Path) -> io::Result<()> {
+        self.validate()?;
+        fs::create_dir_all(dir)?;
+        let temp = dir.join(format!("settings.{}.tmp", std::process::id()));
+        fs::write(&temp, serde_json::to_vec_pretty(self)?)?;
+        fs::rename(temp, dir.join("settings.json"))
+    }
+}
+
+pub fn state_dir() -> io::Result<PathBuf> {
+    if let Some(path) = std::env::var_os("CDUCK_DATA_DIR").filter(|p| !p.is_empty()) {
+        return Ok(path.into());
+    }
+    Ok(PathBuf::from(
+        std::env::var_os("APPDATA")
+            .ok_or_else(|| invalid("Windows AppData folder unavailable."))?,
+    )
+    .join("cDuck"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_survive_restart_and_invalid_changes_cannot_overwrite_them() {
+        let path = std::env::temp_dir().join(format!("cduck-profiles-test-{}", std::process::id()));
+        let mut settings = Settings::default();
+        settings.save(&path).unwrap();
+        settings.profiles.push(settings.profile().clone());
+        settings.active = 1;
+        settings.profiles[1].name = "Game".into();
+        settings.save(&path).unwrap();
+        let loaded = Settings::load(&path).unwrap();
+        assert_eq!(loaded, settings);
+        settings.profiles[1].reduction = 101;
+        assert!(settings.save(&path).is_err());
+        assert_eq!(Settings::load(&path).unwrap(), loaded);
+        fs::remove_file(path.join("settings.json")).unwrap();
+        fs::remove_dir(path).unwrap();
+    }
+
+    #[test]
+    fn invalid_profile_or_duplicate_source_is_rejected() {
+        let mut settings = Settings::default();
+        let duplicate = settings.profile().triggers[0].clone();
+        settings.profiles[0].triggers.push(duplicate);
+        assert!(settings.validate().is_err());
+        settings.profiles.clear();
+        assert!(settings.validate().is_err());
+    }
+}

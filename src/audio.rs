@@ -7,12 +7,12 @@ use windows::Win32::{
     Foundation::S_OK,
     Media::Audio::{
         AudioSessionStateActive, AudioSessionStateExpired, DEVICE_STATE_ACTIVE, EDataFlow,
-        Endpoints::IAudioMeterInformation, IAudioSessionControl, IAudioSessionControl2,
-        IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eCapture,
-        eRender,
+        Endpoints::IAudioEndpointVolume, Endpoints::IAudioMeterInformation, IAudioSessionControl,
+        IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
+        ISimpleAudioVolume, MMDeviceEnumerator, eCapture, eCommunications, eConsole, eRender,
     },
     System::{
-        Com::{CLSCTX_ALL, CoCreateInstance, STGM_READ},
+        Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, STGM_READ},
         Threading::{
             OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
             QueryFullProcessImageNameW,
@@ -23,6 +23,9 @@ use windows::core::{Interface, Owned, PWSTR, Result};
 
 #[derive(Default)]
 pub struct Monitor {
+    pub trigger_status: String,
+    pub generation: u64,
+    pub default_input: String,
     pub playback: Vec<Output>,
     pub inputs: Vec<Meter>,
     pub warnings: Vec<String>,
@@ -34,19 +37,27 @@ pub struct Output {
 }
 
 pub struct Meter {
-    name: String,
+    pub id: String,
+    pub name: String,
     pub peak: Option<f32>,
+    pub latest: Option<f32>,
     interface: Option<IAudioMeterInformation>,
-    session: Option<IAudioSessionControl2>,
+    pub session: Option<IAudioSessionControl2>,
+    input_volume: Option<IAudioEndpointVolume>,
+    app_volume: Option<ISimpleAudioVolume>,
     pid: Option<u32>,
 }
 
 impl Meter {
     fn new(name: String, interface: Result<IAudioMeterInformation>) -> Self {
         Self {
+            id: String::new(),
             name,
             interface: interface.ok(),
             peak: None,
+            latest: None,
+            input_volume: None,
+            app_volume: None,
             session: None,
             pid: None,
         }
@@ -73,8 +84,23 @@ impl Meter {
     fn sample(&mut self) {
         if let Some(meter) = &self.interface {
             // SAFETY: The interface is owned here and used only on the scanning thread.
-            let reading = unsafe { meter.GetPeakValue() }.ok();
-            self.peak = window_peak(self.peak, reading);
+            self.latest = window_peak(None, unsafe { meter.GetPeakValue() }.ok());
+            self.peak = window_peak(self.peak, self.latest);
+        }
+    }
+
+    pub fn muted(&self) -> bool {
+        // SAFETY: These are the volume controls for this exact source.
+        unsafe {
+            self.input_volume
+                .as_ref()
+                .and_then(|volume| volume.GetMute().ok())
+                .or_else(|| {
+                    self.app_volume
+                        .as_ref()
+                        .and_then(|volume| volume.GetMute().ok())
+                })
+                .is_some_and(|muted| muted.as_bool())
         }
     }
 }
@@ -93,7 +119,9 @@ fn window_peak(previous: Option<f32>, reading: Option<f32>) -> Option<f32> {
 impl Monitor {
     pub fn rescan(&mut self) -> Result<()> {
         // Release old sessions first so closed apps don't stay alive in our list.
+        self.generation = self.generation.wrapping_add(1);
         self.playback.clear();
+        self.default_input.clear();
         self.inputs.clear();
         self.warnings.clear();
 
@@ -101,6 +129,14 @@ impl Monitor {
         let devices: IMMDeviceEnumerator =
             unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)? };
 
+        // SAFETY: Both roles use the same live capture enumerator.
+        self.default_input = unsafe {
+            devices
+                .GetDefaultAudioEndpoint(eCapture, eCommunications)
+                .or_else(|_| devices.GetDefaultAudioEndpoint(eCapture, eConsole))
+        }
+        .map(|device| input_id(&device))
+        .unwrap_or_default();
         let playback = self.scan_devices(&devices, eRender);
         let inputs = self.scan_devices(&devices, eCapture);
         match (playback, inputs) {
@@ -133,7 +169,10 @@ impl Monitor {
             } else {
                 // SAFETY: Activating the endpoint meter does not open a recording stream.
                 let meter = unsafe { device.Activate::<IAudioMeterInformation>(CLSCTX_ALL, None) };
-                self.inputs.push(Meter::new(name, meter));
+                let mut input = Meter::new(name, meter);
+                input.id = input_id(&device);
+                input.input_volume = unsafe { device.Activate(CLSCTX_ALL, None) }.ok();
+                self.inputs.push(input);
             }
         }
         Ok(())
@@ -153,10 +192,31 @@ impl Monitor {
         }
     }
 
+    pub fn sources(&self) -> impl Iterator<Item = &Meter> {
+        self.playback
+            .iter()
+            .filter_map(|device| device.sessions.as_ref().ok())
+            .flatten()
+            .chain(&self.inputs)
+            .filter(|m| !m.id.is_empty())
+    }
+
     pub fn reset_peaks(&mut self) {
         for meter in self.meters() {
             meter.peak = None;
         }
+    }
+}
+
+fn input_id(device: &IMMDevice) -> String {
+    // SAFETY: GetId returns a null-terminated string owned by the caller.
+    unsafe {
+        let Ok(raw) = device.GetId() else {
+            return String::new();
+        };
+        let name = raw.to_string();
+        CoTaskMemFree(Some(raw.0.cast()));
+        name.map(|id| format!("input:{id}")).unwrap_or_default()
     }
 }
 
@@ -194,17 +254,25 @@ fn session_meter(control: IAudioSessionControl) -> Result<Option<Meter>> {
         return Ok(None);
     }
     // S_FALSE is also a successful call, but only S_OK means system sounds.
-    let (name, pid) = if unsafe { session.IsSystemSoundsSession() } == S_OK {
-        ("System sounds".to_owned(), None)
+    let (name, pid, id) = if unsafe { session.IsSystemSoundsSession() } == S_OK {
+        ("System sounds".to_owned(), None, "system".to_owned())
     } else {
         let pid = unsafe { session.GetProcessId()? };
-        let name = process_name(pid).unwrap_or_else(|| "Unknown app".into());
-        (name, Some(pid))
+        let name = process_name(pid);
+        let id = name
+            .as_ref()
+            .map(|name| format!("app:{}", name.to_lowercase()))
+            .unwrap_or_default();
+        (name.unwrap_or_else(|| "Unknown app".into()), Some(pid), id)
     };
     Ok(Some(Meter {
+        id,
         name,
         pid,
         peak: None,
+        latest: None,
+        input_volume: None,
+        app_volume: session.cast().ok(),
         interface: session.cast().ok(),
         session: Some(session),
     }))
@@ -244,13 +312,7 @@ mod tests {
     #[test]
     fn brief_peak_survives_quieter_samples_until_next_frame() {
         let mut monitor = Monitor::default();
-        let mut input = Meter {
-            name: "Mic".into(),
-            peak: None,
-            interface: None,
-            session: None,
-            pid: None,
-        };
+        let mut input = Meter::new("Mic".into(), Err(windows::Win32::Foundation::E_FAIL.into()));
         for level in [Some(0.8), None, Some(0.3)] {
             input.peak = window_peak(input.peak, level);
         }

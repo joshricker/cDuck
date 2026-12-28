@@ -1,7 +1,11 @@
 #[cfg(windows)]
 mod audio;
 #[cfg(windows)]
+mod config;
+#[cfg(windows)]
 mod display;
+#[cfg(windows)]
+mod trigger;
 
 #[cfg(windows)]
 fn main() -> std::process::ExitCode {
@@ -14,6 +18,15 @@ fn main() -> std::process::ExitCode {
         [] => terminal,
         [arg] if arg == "--once" => false,
         [arg] if arg == "--watch" => true,
+        [arg] if arg == "--settings" => {
+            return match show_settings() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("Could not load settings: {error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         [arg] if arg == "--help" || arg == "-h" => {
             println!(
                 "cDuck {} | Read-only Windows audio meters",
@@ -21,10 +34,11 @@ fn main() -> std::process::ExitCode {
             );
             println!("  --once    Print one snapshot and exit (default when redirected)");
             println!("  --watch   Refresh until stopped (default in a terminal)");
+            println!("  --settings   Create the default profile if missing and show its path");
             return ExitCode::SUCCESS;
         }
         _ => {
-            eprintln!("Usage: cDuck [--once | --watch | --help]");
+            eprintln!("Usage: cDuck [--once | --watch | --settings | --help]");
             return ExitCode::from(2);
         }
     };
@@ -39,10 +53,25 @@ fn main() -> std::process::ExitCode {
 }
 
 #[cfg(windows)]
+fn show_settings() -> std::io::Result<()> {
+    let dir = config::state_dir()?;
+    let path = dir.join("settings.json");
+    let settings = config::Settings::load(&dir)?;
+    if !path.exists() {
+        settings.save(&dir)?;
+    }
+    println!("{}", path.display());
+    Ok(())
+}
+
+#[cfg(windows)]
 fn run(live: bool, terminal: bool) -> Result<(), Box<dyn std::error::Error>> {
     use std::time::{Duration, Instant};
 
     windows::core::init_mta()?;
+    let settings = config::Settings::load(&config::state_dir()?)?;
+    let profile = settings.profile();
+    let mut detector = trigger::Detector::default();
     let mut monitor = audio::Monitor::default();
     let mut screen = if live && terminal {
         Some(display::Screen::open()?)
@@ -69,12 +98,22 @@ fn run(live: bool, terminal: bool) -> Result<(), Box<dyn std::error::Error>> {
         monitor.reset_peaks();
         loop {
             monitor.sample();
+            detector.tick(profile, &monitor, Instant::now());
             if Instant::now() >= frame_end {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
 
+        monitor.trigger_status = format!(
+            "{} | {}",
+            profile.name,
+            if detector.firing.is_empty() {
+                "Listening for triggers".to_owned()
+            } else {
+                format!("Triggered by {}", detector.firing.join(", "))
+            }
+        );
         if let Some(screen) = &mut screen {
             if !screen.draw(&monitor)? {
                 break;

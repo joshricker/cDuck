@@ -3,7 +3,7 @@
 cDuck is a Windows audio ducker in development. The goal is to lower games and music
 when you or someone in voice chat speaks, then restore the previous volume.
 
-**Version 0.2.0 shows live audio levels.** It reads peak levels from Windows for
+**Version 0.3.0 detects saved triggers.** It reads peak levels from Windows for
 each playback session and available input. It doesn't record audio or change
 volume. All sound can move a meter, including Discord notifications.
 
@@ -26,9 +26,20 @@ Use the **Up** and **Down** arrows to scroll if the list is longer than the wind
 | `cargo run` | Live meters in the terminal |
 | `cargo run -- --once` | One text snapshot, then exit |
 | `cargo run -- --watch` | Continuous output even when using a pipe |
+| `cargo run -- --settings` | Create a settings file if needed and print its location |
 | `cargo build --release` | Build `target\release\cDuck.exe` for Windows |
 
 When input or output is redirected, cDuck defaults to one plain-text snapshot.
+
+## Saved triggers
+
+The default profile watches every Discord.exe session and the Windows default
+communications microphone. The status shows which sources cross their thresholds.
+The settings file lives in `%APPDATA%\cDuck\settings.json`. Use `--settings`
+to generate it, edit the file, then restart cDuck. Use the IDs printed by
+`--once` for other apps or a particular microphone. `input:default` follows the
+current communications device. The default trigger requires about 40 ms above
+−38 dBFS, with 30 ms smoothing and no extra gain.
 
 ## Read the meters
 
@@ -62,6 +73,8 @@ headset and games, run the release executable on the PC where you use them.
 | --- | --- |
 | `src/main.rs` | Handles command-line options and schedules meter updates. |
 | `src/audio.rs` | Finds devices and app sessions and reads Windows peak meters. |
+| `src/config.rs` | Saves and checks settings and profiles. |
+| `src/trigger.rs` | Matches sessions to triggers and checks their levels. |
 | `src/display.rs` | Draws the meters and handles keyboard controls. |
 | `Cargo.toml` | Defines the application, version, and dependencies. |
 | `Cargo.lock` | Records the exact dependency versions used for this build. |
@@ -72,7 +85,5 @@ and `cargo clippy --all-targets -- -D warnings` to check for common Rust mistake
 
 ## Planned behavior
 
-- Use the microphone and Discord as independent triggers.
-- Remember trigger selections across restarts and voice channel changes.
 - Lower selected apps or all playback except triggers, including newly opened apps.
 - Restore volume smoothly after all triggers go quiet.

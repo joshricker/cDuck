@@ -35,7 +35,10 @@ fn meter_line(name: &str, peak: Option<f32>, columns: usize) -> (Color, String) 
 }
 
 fn rows(monitor: &Monitor, columns: usize) -> Vec<(Color, String)> {
-    let mut lines = vec![(Color::Cyan, "PLAYBACK".into())];
+    let mut lines = vec![
+        (Color::Yellow, monitor.trigger_status.clone()),
+        (Color::Cyan, "PLAYBACK".into()),
+    ];
     if monitor.playback.is_empty() && monitor.warnings.is_empty() {
         lines.push((Color::Reset, "  No playback devices found.".into()));
     }
@@ -52,7 +55,11 @@ fn rows(monitor: &Monitor, columns: usize) -> Vec<(Color, String)> {
             lines.push((Color::Reset, "    No app sessions yet.".into()));
         }
         for session in sessions {
-            lines.push(meter_line(&session.label(), session.peak, columns));
+            let mut label = session.label();
+            if columns == usize::MAX {
+                label.push_str(&format!("  {}", session.id));
+            }
+            lines.push(meter_line(&label, session.peak, columns));
         }
     }
     lines.push((Color::Reset, String::new()));
@@ -64,7 +71,11 @@ fn rows(monitor: &Monitor, columns: usize) -> Vec<(Color, String)> {
         ));
     }
     for input in &monitor.inputs {
-        lines.push(meter_line(&input.label(), input.peak, columns));
+        let mut label = input.label();
+        if columns == usize::MAX {
+            label.push_str(&format!("  {}", input.id));
+        }
+        lines.push(meter_line(&label, input.peak, columns));
     }
     for warning in &monitor.warnings {
         lines.push((Color::Yellow, format!("  {warning}")));
