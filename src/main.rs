@@ -11,7 +11,11 @@ mod display;
 #[cfg(windows)]
 mod engine;
 #[cfg(windows)]
+mod mic;
+#[cfg(windows)]
 mod mixer;
+#[cfg(windows)]
+mod pcm;
 #[cfg(windows)]
 mod push_to_talk;
 #[cfg(windows)]
@@ -143,7 +147,7 @@ fn run(live: bool, terminal: bool, duck: bool) -> Result<(), Box<dyn std::error:
         let frame_end = Instant::now() + Duration::from_millis(100);
         monitor.reset_peaks();
         loop {
-            monitor.sample();
+            monitor.sample(profile, duck);
             let now = Instant::now();
             detector.tick(profile, &monitor, now);
             if let Some(control) = controller.as_mut() {

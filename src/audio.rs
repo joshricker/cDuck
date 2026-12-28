@@ -1,6 +1,7 @@
 //! Windows Core Audio discovery is slower than polling existing meters.
 //! Rebuild the list periodically and reuse the handles between scans.
 
+use crate::{config::Profile, mic};
 use std::path::Path;
 use windows::Win32::{
     Devices::FunctionDiscovery::PKEY_Device_FriendlyName,
@@ -43,6 +44,8 @@ pub struct Meter {
     pub latest: Option<f32>,
     interface: Option<IAudioMeterInformation>,
     pub session: Option<IAudioSessionControl2>,
+    input_device: Option<IMMDevice>,
+    direct: Option<Box<mic::Input>>,
     input_volume: Option<IAudioEndpointVolume>,
     app_volume: Option<ISimpleAudioVolume>,
     pid: Option<u32>,
@@ -56,6 +59,8 @@ impl Meter {
             interface: interface.ok(),
             peak: None,
             latest: None,
+            input_device: None,
+            direct: None,
             input_volume: None,
             app_volume: None,
             session: None,
@@ -65,6 +70,10 @@ impl Meter {
 
     pub fn label(&self) -> String {
         let Some(session) = &self.session else {
+            if let Some(input) = &self.direct {
+                let (status, error) = input.status();
+                return format!("{} [direct · {}]", self.name, error.unwrap_or(status));
+            }
             return self.name.clone();
         };
         // SAFETY: The session is held for this entire call. Read its state on
@@ -81,12 +90,40 @@ impl Meter {
         }
     }
 
-    fn sample(&mut self) {
-        if let Some(meter) = &self.interface {
-            // SAFETY: The interface is owned here and used only on the scanning thread.
-            self.latest = window_peak(None, unsafe { meter.GetPeakValue() }.ok());
-            self.peak = window_peak(self.peak, self.latest);
+    pub fn direct_status(&self) -> (Option<&'static str>, Option<&str>) {
+        self.direct.as_ref().map_or((None, None), |input| {
+            let (status, error) = input.status();
+            (Some(status), error)
+        })
+    }
+
+    fn sample(&mut self, direct: bool) {
+        if direct != self.direct.is_some() {
+            self.peak = None;
         }
+        let level = if let Some(device) = self.input_device.as_ref().filter(|_| direct) {
+            let input = self
+                .direct
+                .get_or_insert_with(|| Box::new(mic::Input::open(device)));
+            input.sample(device)
+        } else {
+            self.direct = None;
+            // SAFETY: The interface is owned here and used only on the scanning thread.
+            self.interface
+                .as_ref()
+                .and_then(|meter| unsafe { meter.GetPeakValue() }.ok())
+                .map(mic::Reading::single)
+        };
+        self.record(level);
+    }
+
+    fn record(&mut self, level: Option<mic::Reading>) {
+        self.latest = window_peak(None, level.as_ref().map(|r| r.latest));
+        self.peak = if self.direct.is_some() && self.latest.is_none() {
+            None
+        } else {
+            window_peak(self.peak, level.map(|r| r.peak))
+        };
     }
 
     pub fn volume(&self) -> Option<f32> {
@@ -134,7 +171,7 @@ impl Monitor {
         self.generation = self.generation.wrapping_add(1);
         self.playback.clear();
         self.default_input.clear();
-        self.inputs.clear();
+        let mut previous = std::mem::take(&mut self.inputs);
         self.warnings.clear();
 
         // SAFETY: The caller initialized COM on this thread before scanning.
@@ -151,6 +188,14 @@ impl Monitor {
         .unwrap_or_default();
         let playback = self.scan_devices(&devices, eRender);
         let inputs = self.scan_devices(&devices, eCapture);
+        // Preserve an open stream (or its retry timer) across scans, keyed by
+        // physical endpoint even when a trigger follows the default device.
+        for input in &mut self.inputs {
+            if let Some(old) = previous.iter_mut().find(|old| old.id == input.id) {
+                input.direct = old.direct.take();
+                input.peak = old.peak;
+            }
+        }
         match (playback, inputs) {
             (Err(error), Err(_)) => return Err(error),
             (Err(error), _) => self.warnings.push(format!("Playback scan failed: {error}")),
@@ -184,6 +229,7 @@ impl Monitor {
                 let mut input = Meter::new(name, meter);
                 input.id = input_id(&device);
                 input.input_volume = unsafe { device.Activate(CLSCTX_ALL, None) }.ok();
+                input.input_device = Some(device);
                 self.inputs.push(input);
             }
         }
@@ -198,9 +244,22 @@ impl Monitor {
             .chain(&mut self.inputs)
     }
 
-    pub fn sample(&mut self) {
-        for meter in self.meters() {
-            meter.sample();
+    pub fn sample(&mut self, profile: &Profile, enabled: bool) {
+        for meter in self
+            .playback
+            .iter_mut()
+            .filter_map(|d| d.sessions.as_mut().ok())
+            .flatten()
+        {
+            meter.sample(false);
+        }
+        for input in &mut self.inputs {
+            input.sample(mic::requested(
+                profile,
+                enabled,
+                &self.default_input,
+                &input.id,
+            ));
         }
     }
 
@@ -283,6 +342,8 @@ fn session_meter(control: IAudioSessionControl) -> Result<Option<Meter>> {
         pid,
         peak: None,
         latest: None,
+        input_device: None,
+        direct: None,
         input_volume: None,
         app_volume: session.cast().ok(),
         interface: session.cast().ok(),
@@ -326,12 +387,59 @@ mod tests {
         let mut monitor = Monitor::default();
         let mut input = Meter::new("Mic".into(), Err(windows::Win32::Foundation::E_FAIL.into()));
         for level in [Some(0.8), None, Some(0.3)] {
-            input.peak = window_peak(input.peak, level);
+            input.record(level.map(mic::Reading::single));
         }
         assert_eq!(input.peak, Some(0.8));
         monitor.inputs.push(input);
         monitor.reset_peaks();
         assert_eq!(monitor.inputs[0].peak, None);
+    }
+
+    #[test]
+    fn stereo_input_drives_the_default_mic_trigger_without_a_windows_peak_meter() {
+        use crate::{
+            config::{DEFAULT_INPUT, Settings},
+            pcm::Format,
+            trigger::Detector,
+        };
+        use std::time::{Duration, Instant};
+
+        // Two-channel 48 kHz 16-bit PCM. The headset uses channel two only.
+        let format =
+            Format::parse(&[1, 0, 2, 0, 128, 187, 0, 0, 0, 238, 2, 0, 4, 0, 16, 0, 0, 0]).unwrap();
+        let mut mic = Meter::new(
+            "Headset".into(),
+            Err(windows::Win32::Foundation::E_FAIL.into()),
+        );
+        mic.id = "input:headset".into();
+        let mut monitor = Monitor {
+            default_input: mic.id.clone(),
+            inputs: vec![mic],
+            ..Monitor::default()
+        };
+        let mut settings = Settings::default();
+        settings.profiles[0].triggers[1].direct_input = true;
+        let mut detector = Detector::default();
+        let now = Instant::now();
+        for tick in 0..30 {
+            let packet = if tick < 8 { [0, 0, 0, 64] } else { [0; 4] };
+            monitor.inputs[0].record(format.peak(&packet).map(mic::Reading::single));
+            detector.tick(
+                settings.profile(),
+                &monitor,
+                now + Duration::from_millis(tick * 10),
+            );
+            if tick == 0 {
+                assert!(detector.firing.is_empty());
+            }
+            if tick == 7 {
+                assert_eq!(detector.firing, [DEFAULT_INPUT]);
+                assert_eq!(monitor.inputs[0].peak, Some(0.5));
+                monitor.reset_peaks();
+            }
+        }
+        assert_eq!(monitor.inputs[0].peak, Some(0.0));
+        assert!(detector.firing.is_empty());
     }
 
     #[test]

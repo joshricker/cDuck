@@ -64,6 +64,8 @@ pub struct Trigger {
     pub id: String,
     pub name: String,
     pub enabled: bool,
+    #[serde(default)]
+    pub direct_input: bool,
     pub threshold_db: i32,
     pub gain_db: i32,
     pub smoothing_ms: u32,
@@ -87,6 +89,7 @@ impl Default for Settings {
             id: id.into(),
             name: name.into(),
             enabled: true,
+            direct_input: false,
             threshold_db: -38,
             gain_db: 0,
             smoothing_ms: 30,
@@ -223,6 +226,22 @@ pub fn state_dir() -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_mics_stay_passive_until_explicitly_enabled() {
+        let mut saved = serde_json::to_value(Settings::default()).unwrap();
+        for t in saved["profiles"][0]["triggers"].as_array_mut().unwrap() {
+            t.as_object_mut().unwrap().remove("directInput");
+        }
+        let mut settings: Settings = serde_json::from_value(saved).unwrap();
+        assert!(!settings.profile().triggers[1].direct_input);
+        settings.profiles[0].triggers[1].direct_input = true;
+        let bytes = serde_json::to_vec(&settings).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Settings>(&bytes).unwrap(),
+            settings
+        );
+    }
 
     #[test]
     fn legacy_profiles_have_no_binding_and_new_bindings_are_per_profile() {

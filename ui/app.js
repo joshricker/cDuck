@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const defaultMic = { id: 'input:default', name: 'Default communications mic' };
 const discord = { id: 'app:discord.exe', name: 'Discord.exe' };
 const trigger = ({id, name}) => ({
-  id, name, enabled: true, thresholdDb: -38, smoothingMs: 30, gainDb: 0, reduction: null
+  id, name, enabled: true, directInput: false, thresholdDb: -38, smoothingMs: 30, gainDb: 0, reduction: null
 });
 const target = ({id, name}) => ({ id, name, enabled: true, min: 0, max: 100, thresholdDb: -80 });
 const blankProfile = name => ({
@@ -146,9 +146,11 @@ function triggerRow(t) {
     box.classList.toggle('off', !on);
     save(false);
   });
-  row.append(avatar(t), block, level, enabled, tool('Edit ' + t.name, 'tune', () => editTrigger(t)));
+  row.append(avatar(t), block, enabled, tool('Edit ' + t.name, 'tune', () => editTrigger(t)));
   const bar = element('div', 'meter');
   const label = element('div', 'meter-caption');
+  const reading = element('span', '', 'Level');
+  const threshold = element('span', '', 'Threshold');
   const output = element('output');
   const input = range('Threshold for ' + t.name, t.thresholdDb, -80, 0, n => {
     t.thresholdDb = n;
@@ -159,11 +161,15 @@ function triggerRow(t) {
   input.oninput();
   input.onchange = () => save(false);
   bar.append(input);
-  label.append('Threshold', output);
+  reading.append(level);
+  threshold.append(output);
+  label.append(reading, threshold);
   box.append(row, bar, label);
+  const warning = t.id.startsWith('input:') ? element('small', 'mic-warning') : null;
+  if (warning) box.append(warning);
   box.classList.toggle('off', !t.enabled);
   $('triggerList').append(box);
-  return {box, bar, level, sub, item: t};
+  return {box, bar, level, sub, warning, item: t};
 }
 
 function upsertTarget(item) {
@@ -214,11 +220,38 @@ function refreshTargets() {
   }
 }
 
+// Return an explicit state when a numeric reading would be misleading.
+function micState(item, src, warning) {
+  const paused = item.directInput && (!item.enabled || !frame.enabled);
+  const failed = !paused && src?.inputStatus === 'error';
+  warning.hidden = !failed;
+  if (paused) {
+    return {text: item.enabled ? 'Paused' : 'Off', title: 'Direct mic metering needs both Ducking and this trigger on.'};
+  }
+  if (!src) return {text: 'Offline', title: 'Check the connection or edit the trigger to choose another mic.'};
+  if (failed) {
+    const error = src.inputError || 'Cannot read this microphone. Check Windows microphone access.';
+    if (warning.textContent !== error) warning.textContent = error;
+    return {text: 'Cannot read', title: error};
+  }
+  if (src.muted) return {text: 'Muted', title: 'Windows reports this microphone is muted.'};
+  if (src.inputStatus === 'starting' || (item.directInput && !src.inputStatus)) {
+    return {text: 'Starting…', title: 'Waiting for the first direct microphone level.'};
+  }
+  if (!src.inputStatus && (src.peakDb == null || src.peakDb <= -80)) {
+    const missing = src.peakDb == null;
+    const reason = missing ? 'Windows has no level for this mic.' : 'Windows reports silence.';
+    return {text: missing ? 'N/A' : 'Silent',
+      title: reason + ' If this persists while speaking, edit the trigger and try Direct mic metering.'};
+  }
+}
+
 function updateMeters(rows, isTrigger) {
-  for (const {box, sub, bar, level, item} of rows) {
+  for (const {box, sub, bar, level, item, warning} of rows) {
     const src = sources.get(item.id);
-    const db = src?.peakDb;
     const present = src && src.count > 0;
+    const state = warning && micState(item, present ? src : null, warning);
+    const db = state ? null : src?.peakDb;
     const loud = Number.isFinite(db) && db > -80;
     const adjusted = loud ? db + (item.gainDb ?? 0) : -80;
     bar.style.setProperty('--level', Math.max(0, Math.min(1, (80 + adjusted) / 80)));
@@ -228,12 +261,14 @@ function updateMeters(rows, isTrigger) {
       : src.count + (src.count > 1 ? ' sessions' : ' session') + (src.active === false ? ' · Idle' : '');
     let note = status;
     if (isTrigger) {
-      const active = item.enabled && frame.firing.includes(item.id);
+      const active = item.enabled && !state && frame.firing.includes(item.id);
       box.classList.toggle('firing', active);
-      if (active) note = 'Triggered';
+      if (active) note = item.id === defaultMic.id ? 'Triggered · ' + status : 'Triggered';
+      if (src?.inputStatus === 'live' && frame.enabled) note = 'Direct · ' + note;
       if (item.reduction !== null) note += ' · ' + item.reduction + '% reduction';
-      level.textContent = !present ? 'Offline' : db == null ? 'N/A' : loud ? Math.round(adjusted) + ' dB' : 'Silent';
-      level.title = 'Peak with detection gain, before smoothing';
+      const reading = !present ? 'Offline' : db == null ? 'N/A' : loud ? Math.round(adjusted) + ' dB' : 'Silent';
+      level.textContent = state?.text ?? reading;
+      level.title = state?.title ?? 'Peak with detection gain, before smoothing';
     } else {
       level.textContent = present && Number.isFinite(src.volume) ? Math.round(src.volume) + '%' : '—';
       if (item.min > 0 || item.max < 100) note += ' · ' + item.min + '–' + item.max + '%';
@@ -456,14 +491,51 @@ function editPushToTalk() {
   ], [clear, cancel(), commit]);
 }
 
+function micLabel(id, name) {
+  if (id !== defaultMic.id) return name;
+  const device = sources.get(id)?.name;
+  return device ? defaultMic.name + ' · ' + device : defaultMic.name;
+}
+
+function micSettings(t, p) {
+  const field = element('label', 'field mic-device', 'Microphone');
+  const select = element('select');
+  const devices = new Map([[defaultMic.id, defaultMic.name]]);
+  for (const {id, name} of sources.values()) {
+    if (id.startsWith('input:') && id !== defaultMic.id) devices.set(id, name);
+  }
+  // Keep a saved microphone selectable even while it's unplugged.
+  if (!devices.has(t.id)) devices.set(t.id, t.name);
+  for (const [id, name] of devices) {
+    const used = id !== t.id && find(p.triggers, id);
+    const suffix = used ? ' · Already a trigger' : !sources.has(id) ? ' · Offline' : '';
+    const option = new Option(micLabel(id, name) + suffix, id);
+    option.disabled = !!used;
+    select.add(option);
+  }
+  select.value = t.id;
+  select.title = micLabel(t.id, t.name);
+  select.onchange = () => {
+    t.id = select.value;
+    t.name = devices.get(t.id);
+    select.title = micLabel(t.id, t.name);
+  };
+  field.append(select);
+  return [field, setting('Direct mic metering', !!t.directInput, on => { t.directInput = on; },
+    'Try this if the meter stays Silent or N/A. While this trigger and Ducking are on, cDuck opens this mic in shared mode, '
+    + 'measures audio locally and discards it. Windows may show a mic indicator.')];
+}
+
 function editTrigger(item) {
   const t = {...item};
   const p = profile();
+  const mic = t.id.startsWith('input:');
   const override = { reduction: t.reduction ?? p.reduction };
   const reduction = slider(override, 'reduction', 'Reduction', 0, 100, '%');
   const input = reduction.querySelector('input');
   input.disabled = t.reduction === null;
-  dialog('Trigger · ' + appName(t), [
+  dialog(mic ? 'Microphone trigger' : 'Trigger · ' + appName(t), [
+    ...(mic ? micSettings(t, p) : []),
     slider(t, 'thresholdDb', 'Threshold', -80, 0, ' dB'),
     slider(t, 'gainDb', 'Detection gain', -20, 20, ' dB'),
     slider(t, 'smoothingMs', 'Smoothing', 0, 500, ' ms'),
@@ -472,8 +544,11 @@ function editTrigger(item) {
       'Otherwise use the profile reduction of ' + p.reduction + '%.'),
     reduction
   ], [
-    remove(() => { p.triggers = p.triggers.filter(other => other.id !== t.id); apply(); }),
+    remove(() => { p.triggers = p.triggers.filter(other => other !== item); apply(); }),
     cancel(), action('Save', () => {
+      if (p.triggers.some(other => other !== item && other.id === t.id)) {
+        return message('This device is already a trigger.');
+      }
       t.reduction = input.disabled ? null : override.reduction;
       Object.assign(item, t);
       apply();
@@ -547,7 +622,7 @@ function chooseSource(role) {
   for (const item of candidates.values()) {
     if (!item.id || (!isTrigger && item.id.startsWith('input:'))) continue;
     const b = button('', () => add(item));
-    const label = item.id === defaultMic.id ? defaultMic.name : item.name;
+    const label = micLabel(item.id, item.name);
     const reason = conflict(item.id);
     b.disabled = !!reason;
     b.title = label;

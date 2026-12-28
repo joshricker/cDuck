@@ -1,9 +1,9 @@
 # cDuck
 
-**cDuck v0.7.0** lowers games and music while you hold a push-to-talk key or
+**cDuck v0.7.1** lowers games and music while you hold a push-to-talk key or
 when your microphone or voice chat gets loud. It returns each app to its
-previous volume when the conversation stops. It reads peak
-levels from Windows without recording audio. Any sound above the threshold
+previous volume when the conversation stops. By default it reads Windows
+peak meters without opening the mic. Any sound above the threshold
 can trigger it, including Discord notifications.
 
 ## Try it
@@ -29,6 +29,30 @@ until you resume or quit cDuck. Closing the window sends
 cDuck to the tray by default. Click its tray icon or open the executable again
 to bring it back. Choose **Quit cDuck** in Settings or the tray menu to exit.
 Open Settings to change the toggle shortcut preference and window behavior.
+
+## If the microphone stays silent
+
+1. In **Triggers**, click the sliders beside the mic. Under **Microphone**,
+   select the same input you use in Discord. The default communications
+   mic can be a different device.
+2. Turn on **Direct mic metering** and click **Save**. Leave **Ducking**
+   and the microphone trigger on. Speak normally, even outside a call.
+   Look for **Direct** under the mic name and a changing **Level** below
+   the meter. Adjust **Threshold** only after you see the level move.
+3. If you see **Muted**, check the Windows input mute and headset switch.
+   **Offline** means the selected input is missing. **Cannot read** includes
+   the error and a suggested check. For access errors, check
+   [Windows microphone permissions for desktop apps](https://support.microsoft.com/en-us/windows/hardware/drivers/fix-microphone-problems).
+   If **Direct** still shows **Silent**, test the same input in Windows
+   **Settings → System → Sound → Input**.
+
+Direct metering is optional and off by default, including for existing
+profiles. It opens the chosen mic in shared mode, measures the peak across
+all channels locally and discards each audio packet. cDuck never saves or
+transmits the audio. Windows may show a microphone indicator. The mic can
+trigger ducking even if you mute yourself in Discord. Pausing ducking,
+disabling the mic trigger or quitting cDuck stops direct metering for that
+trigger. Closing to the tray keeps it running.
 
 ## Start with Windows
 
@@ -155,7 +179,8 @@ currently active. For apps with several sessions the target row shows the
 highest active mixer level, falling back to idle sessions when necessary.
 
 Windows may only update a microphone meter while an app is using the input.
-Test it during a call. The level alone can't tell you if Discord is transmitting.
+If the level never moves, try [direct mic metering](#if-the-microphone-stays-silent).
+The read-only `--once` and `--watch` commands always use Windows meters.
 
 ## Check a voice call
 
@@ -185,6 +210,8 @@ headset and games, run the release executable on the PC where you use them.
 | `src/worker.rs` | Runs the audio engine independently of the window. |
 | `ui/` | Contains the interface, styles and duck artwork. |
 | `src/audio.rs` | Finds devices and app sessions and reads Windows peak meters. |
+| `src/mic.rs` | Opens selected microphones for optional direct metering. |
+| `src/pcm.rs` | Measures the loudest sample across microphone channels. |
 | `src/config.rs` | Saves and checks settings and profiles. |
 | `src/trigger.rs` | Matches sessions to triggers and checks their levels. |
 | `src/engine.rs` | Applies target rules, hold time and fade curves. |

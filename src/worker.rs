@@ -217,9 +217,9 @@ fn listen(
             }
             scan = Instant::now() + Duration::from_secs(1);
         }
-        monitor.sample();
-        let now = Instant::now();
         let profile = settings.profile();
+        monitor.sample(profile, state.enabled);
+        let now = Instant::now();
         detector.tick(profile, &monitor, now);
         let testing = state.testing(now);
         let held = state.push_to_talk(&settings, &down);
@@ -284,6 +284,9 @@ struct Source {
     active: bool,
     peak_db: Option<f32>,
     volume: Option<f32>,
+    muted: bool,
+    input_status: Option<&'static str>,
+    input_error: Option<String>,
 }
 
 impl Source {
@@ -310,6 +313,8 @@ impl Source {
 fn sources(monitor: &Monitor) -> Vec<Source> {
     let mut groups = BTreeMap::new();
     for meter in monitor.sources() {
+        let muted = meter.id.starts_with("input:") && meter.muted();
+        let (input_status, error) = meter.direct_status();
         let mut add = |id: &str| {
             let source = groups.entry(id.to_owned()).or_insert_with(|| Source {
                 id: id.to_owned(),
@@ -323,6 +328,9 @@ fn sources(monitor: &Monitor) -> Vec<Source> {
                 active: false,
                 peak_db: None,
                 volume: None,
+                muted,
+                input_status,
+                input_error: error.map(str::to_owned),
             });
             source.add(meter.peak, meter.volume(), meter.active());
         };
@@ -388,6 +396,9 @@ mod tests {
             active: false,
             peak_db: None,
             volume: None,
+            muted: false,
+            input_status: None,
+            input_error: None,
         };
         source.add(None, None, false);
         assert_eq!(source.peak_db, None);
