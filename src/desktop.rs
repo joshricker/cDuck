@@ -1,7 +1,10 @@
 //! Desktop shell. The webview only renders state. Audio stays on the worker
 //! thread even while the window is hidden, resized, or waiting for user input.
 
-use crate::worker::{self, Worker};
+use crate::{
+    startup,
+    worker::{self, Worker},
+};
 use global_hotkey::{
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
     hotkey::{Code, HotKey, Modifiers},
@@ -194,7 +197,7 @@ impl Desktop {
     }
 
     fn message(&mut self, message: &str) -> bool {
-        let Ok(command) = serde_json::from_str::<Value>(message) else {
+        let Ok(mut command) = serde_json::from_str::<Value>(message) else {
             return true;
         };
         match command["type"].as_str() {
@@ -202,9 +205,34 @@ impl Desktop {
                 self.ready = true;
                 self.settings();
             }
+            Some("preferences") => {
+                // Read the actual shortcut each time Settings opens. The user
+                // may have removed it or moved the executable between launches.
+                let state = startup::status();
+                let _ = self
+                    .view
+                    .evaluate_script(&format!("window.cduckPreferences({state})"));
+            }
             Some("save") => {
                 self.capture(false);
-                self.send(message);
+                // Only an explicit change in Settings touches the Startup folder.
+                // No startup preference is serialized into audio profiles.
+                let startup = command
+                    .as_object_mut()
+                    .and_then(|c| c.remove("startWithWindows"));
+                if let Some(Value::Bool(enabled)) = startup {
+                    self.send(&command.to_string());
+                    if self.error.is_none()
+                        && let Err(error) = startup::set_enabled(enabled)
+                    {
+                        self.error = Some(format!(
+                            "Other settings saved. Could not change Start with Windows. {error}"
+                        ));
+                        self.show();
+                    }
+                } else {
+                    self.send(message);
+                }
                 self.tray.set_shortcut(self.worker.settings.hotkey);
             }
             Some("capture") => self.capture(command["active"] == true),

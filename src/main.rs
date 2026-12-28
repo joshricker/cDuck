@@ -15,6 +15,8 @@ mod mixer;
 #[cfg(windows)]
 mod push_to_talk;
 #[cfg(windows)]
+mod startup;
+#[cfg(windows)]
 mod trigger;
 #[cfg(windows)]
 mod worker;

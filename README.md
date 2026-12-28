@@ -1,6 +1,6 @@
 # cDuck
 
-**cDuck v0.6.2** lowers games and music while you hold a push-to-talk key or
+**cDuck v0.7.0** lowers games and music while you hold a push-to-talk key or
 when your microphone or voice chat gets loud. It returns each app to its
 previous volume when the conversation stops. It reads peak
 levels from Windows without recording audio. Any sound above the threshold
@@ -29,6 +29,22 @@ until you resume or quit cDuck. Closing the window sends
 cDuck to the tray by default. Click its tray icon or open the executable again
 to bring it back. Choose **Quit cDuck** in Settings or the tray menu to exit.
 Open Settings to change the toggle shortcut preference and window behavior.
+
+## Start with Windows
+
+1. Extract the ZIP to a folder where you plan to keep cDuck and open
+   **cDuck.exe** from that folder.
+2. Click the gear in the upper right, turn on **Start with Windows** and
+   click **Save**. This option is off by default.
+3. For a quiet launch, also turn on **Start minimized**. cDuck will appear
+   in the system tray with ducking enabled.
+
+cDuck adds a shortcut to the
+[Startup folder for your Windows account](https://support.microsoft.com/en-us/windows/experience/startup-boot/configure-startup-applications-in-windows).
+Turn the option off and save to remove that shortcut. If you move or upgrade
+cDuck to a different folder, open the new copy and save Settings to update
+the shortcut. If Windows has disabled the startup entry, check
+**Settings → Apps → Startup** in Windows.
 
 ## Use push to talk
 
@@ -165,6 +181,7 @@ headset and games, run the release executable on the PC where you use them.
 | --- | --- |
 | `src/main.rs` | Handles command-line options and schedules meter updates. |
 | `src/desktop.rs` | Hosts the embedded window, tray icon and keyboard shortcut. |
+| `src/startup.rs` | Manages the optional per-user sign-in shortcut. |
 | `src/worker.rs` | Runs the audio engine independently of the window. |
 | `ui/` | Contains the interface, styles and duck artwork. |
 | `src/audio.rs` | Finds devices and app sessions and reads Windows peak meters. |

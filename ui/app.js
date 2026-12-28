@@ -33,8 +33,9 @@ function send(type, data = {}) {
   window.ipc.postMessage(JSON.stringify({type, ...data}));
 }
 
-function save(redraw = true) {
-  send('save', { settings });
+function save(redraw = true, startWithWindows) {
+  // JSON omits undefined, so ordinary profile edits never change the shortcut.
+  send('save', { settings, startWithWindows });
   if (redraw) render();
 }
 
@@ -330,11 +331,13 @@ function dialog(title, content, actions = []) {
   if (!$('popup').open) $('popup').showModal();
 }
 
-function setting(name, checked, change, note) {
+function setting(name, checked, change, note, disabled = false) {
   const line = element('label', 'setting');
   const copy = element('span', '', name);
   if (note) copy.append(element('small', '', note));
-  line.append(copy, toggle(name, checked, change));
+  const input = toggle(name, checked, change);
+  input.disabled = disabled;
+  line.append(copy, input);
   return line;
 }
 
@@ -617,18 +620,29 @@ function advanced() {
   })]);
 }
 
-function preferences() {
+function preferences({enabled, moved, temporary, error}) {
+  if ($('popup').open) return;
   const draft = {...settings};
+  let startup = enabled;
+  let note = moved ? 'Another copy starts at sign-in. Save to use this copy instead.'
+    : 'Open cDuck when you sign in to this Windows account.';
+  if (temporary) note += ' Extract the ZIP to a permanent folder before enabling startup.';
   const option = (key, title, help) => setting(title, draft[key], on => { draft[key] = on; }, help);
   dialog('Settings', [
+    setting('Start with Windows', startup, on => { startup = on; }, error || note, !!error),
+    option('startMinimized', 'Start minimized', 'Open in the system tray without showing the window.'),
     option('closeToTray', 'Close to system tray', 'Keep cDuck running when the window closes.'),
     option('minimizeToTray', 'Minimize to system tray'),
-    option('startMinimized', 'Start minimized'),
     option('hotkey', 'Toggle ducking shortcut', 'Ctrl + Shift + D turns ducking on or off. Set a push-to-talk key under Triggers.')
   ], [
     button('Quit cDuck', () => send('quit'), 'danger'),
     cancel(),
-    action('Save', () => { settings = draft; apply(); })
+    action('Save', () => {
+      const update = !error && (startup !== enabled || (moved && startup));
+      settings = draft;
+      close();
+      save(true, update ? startup : undefined);
+    })
   ]);
 }
 
@@ -689,7 +703,7 @@ function profiles() {
 
 $('close').onclick = close;
 $('profiles').onclick = profiles;
-$('settings').onclick = preferences;
+$('settings').onclick = () => send('preferences');
 $('enable').onchange = e => send('enable', { enabled: e.target.checked });
 $('tray').onclick = () => send('tray');
 $('test').onclick = () => send('test');
@@ -702,6 +716,7 @@ for (const mode of ['all', 'selected']) {
   $(mode).onclick = () => { profile().mode = mode; save(); };
 }
 
+window.cduckPreferences = preferences;
 window.cduckSettings = value => {
   if (settings && JSON.stringify(settings) === JSON.stringify(value)) return;
   if ($('popup').open) close();

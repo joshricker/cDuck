@@ -73,7 +73,8 @@ header { background: #181a1e; border-bottom: 1px solid #2b2f35; padding: 0 22px;
   height: var(--size); transition: transform .15s; box-shadow: 0 1px 2px #0003 }
 .switch:checked { background: var(--gold) }
 .switch:checked::after { transform: translateX(14px); background: #201a0c }
-.switch:hover { filter: brightness(1.15) }
+.switch:not(:disabled):hover { filter: brightness(1.15) }
+.switch:disabled { opacity: .48; cursor: default }
 #enable { width: 43px; height: 24px; --size: 18px }
 #enable:checked::after { transform: translateX(19px) }
 #message, #error { color: #ffb7af; font-size: 13px; overflow-wrap: anywhere; user-select: text;
@@ -194,7 +195,9 @@ dialog::backdrop { background: #080a0dcc }
 .setting strong, .field { font-weight: 500 }
 .setting { cursor: pointer }
 .setting + .setting { padding-top: 14px; border-top: 1px solid var(--edge) }
-.setting small { margin-top: 4px }
+.setting small { margin-top: 4px; overflow-wrap: anywhere }
+.setting:has(:disabled) { cursor: default }
+.setting:has(:disabled) small { color: #ffb7af }
 .field input { flex: 1 }
 .field select { width: 45% }
 input[type="text"], input[type="number"], select { min-height: 35px; background: var(--inset); font-weight: 400 }
