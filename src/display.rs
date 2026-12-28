@@ -124,7 +124,7 @@ impl Screen {
         Ok(screen)
     }
 
-    pub fn draw(&mut self, monitor: &Monitor) -> io::Result<bool> {
+    pub fn draw(&mut self, monitor: &Monitor, enabled: bool) -> io::Result<bool> {
         let (width, height) = terminal::size()?;
         let columns = width.saturating_sub(1) as usize;
         let visible = height.saturating_sub(2) as usize;
@@ -148,7 +148,8 @@ impl Screen {
         self.offset = self.offset.min(last);
         let mut out = io::stdout().lock();
         let title = if self.duck {
-            format!("cDuck {VERSION}   DUCKING ENABLED   Peak levels (dBFS)")
+            let status = if enabled { "ENABLED" } else { "PAUSED" };
+            format!("cDuck {VERSION}   DUCKING {status}   Peak levels (dBFS)")
         } else if columns < 48 {
             "cDuck  |  LIVE  |  dBFS".to_string()
         } else {

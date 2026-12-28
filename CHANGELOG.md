@@ -1,5 +1,13 @@
 # cDuck changelog
 
+## 0.9.3 (unreleased)
+
+- Added **Settings → Output devices → Automatic switching**. Choose whether
+  to pause ducking, enable it, or enable it with a specific profile when
+  Windows changes the default playback device.
+- Automatic switching starts off. Turning it off keeps the saved rules,
+  current profile and ducking state. Rules stay local to this PC.
+
 ## 0.9.2 (unreleased)
 
 - Choose **Glass**, **Spark**, **Switch**, **Drop** or **Original** in

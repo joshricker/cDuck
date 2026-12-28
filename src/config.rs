@@ -11,6 +11,7 @@ use std::{
 pub const DEFAULT_INPUT: &str = "input:default";
 pub const MAX_PROFILES: usize = 32;
 pub const MAX_PROFILE_NAME: usize = 48;
+const MAX_OUTPUT_RULES: usize = 256;
 const DISCORD: &str = "app:discord.exe";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -18,6 +19,10 @@ const DISCORD: &str = "app:discord.exe";
 pub struct Settings {
     pub active: usize,
     pub profiles: Vec<Profile>,
+    #[serde(default)]
+    pub output_switching: bool,
+    #[serde(default)]
+    pub output_rules: Vec<OutputRule>,
     pub close_to_tray: bool,
     pub minimize_to_tray: bool,
     pub start_minimized: bool,
@@ -32,6 +37,23 @@ pub struct Settings {
     pub light_theme: bool,
     #[serde(default)]
     pub updates: UpdateMode,
+}
+
+// Rules stay on this PC. Only the endpoint ID identifies a device. The name
+// lets Settings show a saved choice even while the device is disconnected.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutputRule {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub profile: Option<usize>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct OutputAction {
+    pub enabled: bool,
+    pub profile: Option<usize>,
 }
 
 fn default_toggle_sounds() -> bool {
@@ -140,6 +162,8 @@ impl Default for Settings {
         };
         Self {
             active: 0,
+            output_switching: false,
+            output_rules: Vec::new(),
             close_to_tray: true,
             minimize_to_tray: false,
             start_minimized: false,
@@ -233,6 +257,20 @@ impl Profile {
 }
 
 impl Settings {
+    // Friendly names may be identical, or change after a device reconnects.
+    pub fn output_action(&self, id: &str) -> Option<OutputAction> {
+        if !self.output_switching {
+            return None;
+        }
+        self.output_rules
+            .iter()
+            .find(|rule| rule.id == id)
+            .map(|rule| OutputAction {
+                enabled: rule.enabled,
+                profile: rule.profile,
+            })
+    }
+
     pub fn profile(&self) -> &Profile {
         &self.profiles[self.active]
     }
@@ -240,6 +278,29 @@ impl Settings {
     pub fn validate(&self) -> io::Result<()> {
         if self.profiles.len() > MAX_PROFILES || self.active >= self.profiles.len() {
             return Err(invalid("Select a valid profile (up to 32 profiles)."));
+        }
+        if self.output_rules.len() > MAX_OUTPUT_RULES {
+            return Err(invalid(
+                "Too many saved output devices. Remove an unused rule.",
+            ));
+        }
+        let mut devices = HashSet::new();
+        for rule in &self.output_rules {
+            if !rule.id.strip_prefix("output:").is_some_and(valid_text)
+                || rule.id.chars().count() > 1024
+                || !valid_text(&rule.name)
+                || rule.name.chars().count() > 512
+                || !devices.insert(rule.id.as_str())
+            {
+                return Err(invalid("Invalid or duplicate output device."));
+            }
+            if let Some(index) = rule.profile
+                && (!rule.enabled || index >= self.profiles.len())
+            {
+                return Err(invalid(
+                    "Select a valid profile for the output device or pause ducking.",
+                ));
+            }
         }
         shortcut::hotkey(self.toggle_key).map_err(invalid)?;
         for profile in &self.profiles {
@@ -288,6 +349,54 @@ pub fn state_dir() -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_rules_are_opt_in_and_identify_devices_by_id() {
+        let defaults = Settings::default();
+        assert!(!defaults.output_switching);
+        assert!(defaults.output_rules.is_empty());
+        let mut legacy = serde_json::to_value(&defaults).unwrap();
+        legacy.as_object_mut().unwrap().remove("outputSwitching");
+        legacy.as_object_mut().unwrap().remove("outputRules");
+        let mut settings: Settings = serde_json::from_value(legacy).unwrap();
+        assert_eq!(settings, defaults);
+        for (id, enabled, profile) in [("a", false, None), ("b", true, None), ("c", true, Some(0))]
+        {
+            settings.output_rules.push(OutputRule {
+                id: format!("output:{id}"),
+                name: "USB Audio".into(),
+                enabled,
+                profile,
+            });
+        }
+        settings.validate().unwrap();
+        let duplicate = settings.output_rules[0].clone();
+        settings.output_rules.push(duplicate);
+        assert!(settings.validate().is_err());
+    }
+
+    #[test]
+    fn invalid_output_rules_are_rejected() {
+        let mut settings = Settings::default();
+        let mut rule = serde_json::json!({
+            "id": "output:headset", "name": "Headset", "enabled": true, "profile": 0
+        });
+        for (field, value) in [
+            ("id", "input:headset".into()),
+            ("id", "output: ".into()),
+            ("name", " ".into()),
+            ("name", "a\nb".into()),
+            ("profile", 1.into()),
+            ("enabled", false.into()),
+        ] {
+            let mut bad = rule.clone();
+            bad[field] = value;
+            settings.output_rules = vec![serde_json::from_value(bad).unwrap()];
+            assert!(settings.validate().is_err());
+        }
+        rule["extra"] = true.into();
+        assert!(serde_json::from_value::<OutputRule>(rule).is_err());
+    }
 
     #[test]
     fn older_settings_keep_dark_mode_and_light_mode_round_trips() {
@@ -467,6 +576,21 @@ mod tests {
         settings.toggle_key.key = b'M';
         settings.toggle_sounds = false;
         settings.sound_style = SoundStyle::Switch;
+        settings.output_switching = true;
+        settings.output_rules = vec![
+            OutputRule {
+                id: "output:speakers".into(),
+                name: "Speakers".into(),
+                enabled: false,
+                profile: None,
+            },
+            OutputRule {
+                id: "output:headset".into(),
+                name: "Headset".into(),
+                enabled: true,
+                profile: Some(1),
+            },
+        ];
         settings.save(&path).unwrap();
         let loaded = Settings::load(&path).unwrap();
         assert_eq!(loaded, settings);

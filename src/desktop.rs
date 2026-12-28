@@ -335,6 +335,32 @@ impl Desktop {
         }
     }
 
+    fn outputs(&self) {
+        if let Ok(devices) = serde_json::to_string(self.worker.outputs.as_ref()) {
+            let _ = self
+                .view
+                .evaluate_script(&format!("window.cduckOutputs({devices})"));
+        }
+    }
+
+    fn sync_outputs(&mut self) {
+        let previous = self.worker.settings.active;
+        let changed = self.worker.sync_outputs();
+        self.tray.set_enabled(self.worker.enabled);
+        if self.ready && changed {
+            self.outputs();
+        }
+        let active = self.worker.settings.active;
+        if active != previous {
+            self.sync_preferences();
+            if self.ready {
+                let _ = self
+                    .view
+                    .evaluate_script(&format!("window.cduckOutputProfile({active})"));
+            }
+        }
+    }
+
     fn send(&mut self, message: &str) {
         self.error = self.worker.send(message).err();
         if self.error.is_some() {
@@ -393,6 +419,7 @@ impl Desktop {
             Some("ready") => {
                 self.ready = true;
                 self.settings();
+                self.outputs();
                 self.update_status();
                 if std::mem::take(&mut self.first_launch) {
                     let _ = self.view.evaluate_script("window.cduckSetup()");
@@ -498,6 +525,7 @@ impl Desktop {
     }
 
     fn tick(&mut self, activation: &Activation) -> bool {
+        self.sync_outputs();
         if self.updater.tick(self.worker.settings.updates) {
             self.update_status();
         }

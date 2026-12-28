@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/joshricker/cDuck/releases/latest"><img src="docs/images/windows.svg" alt="Download for Windows x64"></a>
-  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.9.2"></a>
+  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.9.3"></a>
   <a href="LICENSE"><img src="docs/images/license.svg" alt="GNU GPL v3 only"></a>
 </p>
 
@@ -58,6 +58,7 @@ Closing the window sends cDuck to the tray by default. Choose **Quit cDuck** to 
 | --- | --- |
 | Hear teammates over the game | Leave **Discord** on. Turn off the mic trigger if your own voice shouldn’t lower the game. |
 | Use push to talk | Set the same [key or mouse button](docs/GUIDE.md#use-push-to-talk) as your chat app. Turn off the mic trigger and leave Discord on. |
+| Duck only on a headset | In v0.9.3, turn on [Automatic switching](docs/GUIDE.md#output-devices) in **Settings → Output devices**. Set speakers to **Pause ducking** and the headset to **Enable ducking**. |
 | Keep music at its usual volume | Add your music player to **Exclusions**. |
 | Give each game different settings | Duplicate your profile using the menu beside the duck. Adjust the targets and fades for that game. |
 | Move a profile to another PC | Use [Export active and Import profile](docs/GUIDE.md#transfer-a-profile) in the profile menu. |

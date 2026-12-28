@@ -781,6 +781,116 @@ function toggleProblem(binding) {
   if (conflict) return '“' + conflict.name + '” uses this key for push to talk. Choose a different shortcut.';
 }
 
+let outputs = {devices: [], defaultId: ''};
+let refreshOutputs;
+window.cduckOutputs = state => {
+  outputs = state;
+  refreshOutputs?.();
+};
+
+function outputSettings(draft) {
+  const section = element('details', 'output-devices');
+  const summary = element('summary');
+  const current = element('small');
+  const count = element('small', 'rule-count');
+  const title = element('span', '', 'Output devices');
+  title.append(current);
+  summary.append(icon('sound'), title, count, icon('down'));
+  const automatic = setting('Automatic switching', draft.outputSwitching, on => {
+    draft.outputSwitching = on;
+    refresh();
+  });
+  const hint = help('');
+  const list = element('div', 'output-list');
+  const empty = help('Connect speakers or a headset to add a rule.');
+  section.append(summary, automatic, hint, list, empty);
+  section.ontoggle = () => { if (section.open) summary.scrollIntoView({block: 'start'}); };
+
+  // Keep each control bound to its endpoint while the device list changes.
+  // Never change the saved rules until the user accepts Settings.
+  const rules = new Map((draft.outputRules || []).map(rule => [rule.id, rule]));
+  const rows = new Map();
+  function updateCount() {
+    const state = draft.outputSwitching ? 'On' : 'Off';
+    count.textContent = rules.size ? state + ' · ' + rules.size + (rules.size === 1 ? ' rule' : ' rules') : state;
+  }
+  function makeRow(id, deviceName) {
+    const row = element('label', 'output-device');
+    const label = element('span');
+    const status = element('small');
+    const select = element('select');
+    function choice(value, name) {
+      const option = element('option', '', name);
+      option.value = value;
+      select.append(option);
+    }
+    choice('unchanged', 'Leave unchanged');
+    choice('pause', 'Pause ducking');
+    choice('enable', 'Enable ducking');
+    draft.profiles.forEach((p, i) => choice('profile:' + i, 'Enable with ' + p.name));
+    const rule = rules.get(id);
+    select.value = !rule ? 'unchanged' : !rule.enabled ? 'pause'
+      : rule.profile == null ? 'enable' : 'profile:' + rule.profile;
+    select.onchange = () => {
+      const action = select.value;
+      if (action === 'unchanged') rules.delete(id);
+      else {
+        const name = find(outputs.devices, id)?.name ?? deviceName;
+        const profile = action.startsWith('profile:') ? Number(action.slice(8)) : null;
+        rules.set(id, {id, name, enabled: action !== 'pause', profile});
+      }
+      draft.outputRules = [...rules.values()];
+      updateCount();
+    };
+    row.append(label, status, select);
+    list.append(row);
+    return {row, label, status, select};
+  }
+  function refresh() {
+    const online = new Map(outputs.devices.map(device => [device.id, device.name]));
+    const names = new Map(online);
+    for (const rule of rules.values()) if (!online.has(rule.id)) names.set(rule.id, rule.name);
+    let summaryText = 'No default output';
+    hint.textContent = draft.outputSwitching
+      ? 'Choose what happens when the Windows default output changes. Save to apply the current output’s rule.'
+      : 'Turn on to set rules for each Windows output. Off keeps your current profile and ducking state.';
+    list.hidden = !draft.outputSwitching;
+    empty.hidden = !draft.outputSwitching || online.size > 0;
+    for (const [id, view] of rows) {
+      if (names.has(id)) continue;
+      view.row.remove();
+      rows.delete(id);
+    }
+    const byName = new Map();
+    // Number matching names by endpoint ID so a scan in a different order
+    // never swaps the displayed numbers or exposes the IDs in the labels.
+    for (const id of [...names.keys()].sort()) {
+      const name = names.get(id);
+      if (!byName.has(name)) byName.set(name, []);
+      byName.get(name).push(id);
+    }
+    for (const [id, name] of names) {
+      if (!rows.has(id)) rows.set(id, makeRow(id, name));
+      const {row, label, status, select} = rows.get(id);
+      const same = byName.get(name);
+      label.textContent = same.length > 1 ? name + ' #' + (same.indexOf(id) + 1) : name;
+      const active = online.has(id) && outputs.defaultId === id;
+      if (active) summaryText = 'Default · ' + label.textContent;
+      row.classList.toggle('current', active);
+      status.textContent = active ? 'Default' : online.has(id) ? '' : 'Offline';
+      select.setAttribute('aria-label', label.textContent + (status.textContent ? ' · ' + status.textContent : ''));
+    }
+    current.textContent = current.title = summaryText;
+    updateCount();
+  }
+  refreshOutputs = refresh;
+  $('popup').addEventListener('close', () => {
+    if (refreshOutputs === refresh) refreshOutputs = null;
+  }, {once: true});
+  refresh();
+  return section;
+}
+
 function shortcutSettings(draft, commit) {
   const section = element('div', 'shortcut-settings');
   const controls = element('div', 'shortcut-controls');
@@ -826,7 +936,10 @@ function shortcutSettings(draft, commit) {
 
 function preferences({enabled, moved, temporary, error}) {
   if ($('popup').open) return;
-  const draft = {hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, soundStyle: 'glass', ...settings};
+  const draft = {
+    hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, soundStyle: 'glass',
+    outputSwitching: false, ...settings
+  };
   let startup = enabled;
   let note = moved ? 'Another copy starts at sign-in. Save to use this copy instead.'
     : 'Open cDuck when you sign in to this Windows account.';
@@ -847,6 +960,8 @@ function preferences({enabled, moved, temporary, error}) {
     if (problem) return message(problem);
     const update = !error && (startup !== enabled || (moved && startup));
     commit.disabled = true;
+    // A device switch may have activated a profile while this draft was open.
+    draft.active = settings.active;
     send('save', {settings: draft, preferences: true, startWithWindows: update ? startup : undefined});
   });
   // Windows can reject a shortcut already owned by another application.
@@ -863,6 +978,7 @@ function preferences({enabled, moved, temporary, error}) {
   dialog('Settings', [
     setting('Start with Windows', startup, on => { startup = on; }, error || note, !!error),
     option('startMinimized', 'Start minimized', 'Open in the system tray without showing the window.'),
+    outputSettings(draft),
     shortcutSettings(draft, commit),
     option('closeToTray', 'Close to system tray', 'Keep cDuck running when the window closes.'),
     option('minimizeToTray', 'Minimize to system tray'),
@@ -919,10 +1035,18 @@ function profiles() {
   const duplicate = button('Duplicate', () => editProfile('Duplicate'));
   create.disabled = duplicate.disabled = settings.profiles.length >= 32;
   const del = button('Delete', () => {
-    dialog('Delete profile?', [help('Remove “' + profile().name + '” and its settings?')], [
+    const index = settings.active;
+    const rules = settings.outputRules || [];
+    const affected = rules.filter(rule => rule.profile === index).length;
+    const notes = [help('Remove “' + profile().name + '” and its settings?')];
+    if (affected) notes.push(help('This also removes ' + affected
+      + (affected === 1 ? ' output device rule.' : ' output device rules.')));
+    dialog('Delete profile?', notes, [
       button('Cancel', profiles), button('Delete', () => {
-        settings.profiles.splice(settings.active, 1);
-        settings.active = Math.min(settings.active, settings.profiles.length - 1);
+        settings.outputRules = rules.filter(rule => rule.profile !== index)
+          .map(rule => rule.profile > index ? {...rule, profile: rule.profile - 1} : rule);
+        settings.profiles.splice(index, 1);
+        settings.active = Math.min(index, settings.profiles.length - 1);
         apply();
       }, 'danger')
     ]);
@@ -999,6 +1123,14 @@ for (const mode of ['all', 'selected']) {
 }
 
 window.cduckPreferences = preferences;
+window.cduckOutputProfile = index => {
+  if (!settings?.profiles[index] || settings.active === index) return;
+  // Profile editors hold references to the old profile. Global settings can stay open.
+  if ($('popup').open && !$('content').querySelector('.output-devices')) close();
+  clearTriggerUndo();
+  settings.active = index;
+  render();
+};
 window.cduckSettings = value => {
   if (settings && JSON.stringify(settings) === JSON.stringify(value)) return;
   if ($('popup').open) close();

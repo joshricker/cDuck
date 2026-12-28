@@ -7,7 +7,7 @@ and a game the target. Either side of the conversation will lower the game.
 [First call](#get-started) · [Discord](#discord-audio-isolation) ·
 [Microphone](#if-the-microphone-stays-silent) · [Push to talk](#use-push-to-talk) ·
 [Shortcut and sounds](#ducking-shortcut-and-sounds) · [Profiles](#profiles-triggers-and-targets) · [Volume](#volume-and-timing) ·
-[Recovery](#volume-recovery) · [Window and tray](#window-and-tray) ·
+[Recovery](#volume-recovery) · [Output devices](#output-devices) · [Window and tray](#window-and-tray) ·
 [Diagnostics](#live-diagnostics) · [Startup](#start-with-windows) · [Updates](#updates) ·
 [Privacy](#privacy-and-local-data)
 
@@ -188,6 +188,32 @@ all profiles. **Cancel** keeps the previous style.
 Voice activity, push to talk and clicking the window or tray switch stay
 silent. To keep the keyboard shortcut without the sounds, switch off
 **Shortcut sounds** and click **Save**.
+
+## Output devices
+
+Starting in v0.9.3, cDuck can follow the **default Windows playback
+device**. Automatic switching is off by default, including after upgrades.
+
+1. Open **Settings → Output devices** and turn on **Automatic switching**.
+2. Set your speakers to **Pause ducking**.
+3. Set your headset to **Enable ducking** to keep your current profile,
+   or choose **Enable with Gaming** if you have a profile named Gaming.
+4. Click **Save**. Switch the default output in Windows to try both rules.
+
+cDuck checks the output about once a second, even in the tray. It also
+applies the current device's rule at launch, when you enable switching or
+when you change that rule. A manual change stays in effect until the next
+matching switch. **Leave unchanged** keeps the current profile and ducking
+state. Changing only Discord's output or the default communications device
+doesn't trigger a switch.
+
+Connect an output once to set it up. Saved devices remain listed as
+**Offline** when disconnected. The rules stay on this PC and are excluded
+from profile exports. Renaming a profile keeps its rules. Deleting it
+removes rules linked to it.
+
+To stop automatic changes, turn off **Automatic switching** and save.
+Your current ducking state, profile and saved device choices stay intact.
 
 ## Profiles, triggers and targets
 
@@ -370,7 +396,7 @@ By default cDuck stores its data in `%APPDATA%\cDuck`.
 
 | Item | What it contains |
 | --- | --- |
-| `settings.json` | Profiles, selected apps and devices, keyboard or mouse bindings and preferences. |
+| `settings.json` | Profiles, selected apps and devices, output rules with device names and IDs, keyboard or mouse bindings and preferences. |
 | `volumes.json` | Windows audio session identifiers, app names, volume levels and timestamps for pending restores. These identifiers may contain local paths. |
 | `WebView2` | The local browser profile used to display the desktop window. |
 

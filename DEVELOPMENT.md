@@ -96,6 +96,7 @@ Run cDuck in the Windows session that owns the audio devices.
 | `src/shortcut.rs` | Validates the toggle key and registers the Windows shortcut. |
 | `src/desktop/cue.rs` | Generates and plays the selected shortcut sounds locally. |
 | `src/desktop/indicator.rs` | Renders the listening, paused and ducking tray states. |
+| `src/worker/outputs.rs` | Tracks playback endpoints and applies optional rules on a default output change. |
 | `src/app_icons.rs` | Extracts and caches local app icons off the audio thread. |
 | `src/profile_io.rs` | Handles profile JSON validation and native file dialogs. |
 | `src/mixer/recovery.rs` | Inspects pending restores and rechecks live volumes before a manual restore. |
@@ -143,6 +144,17 @@ rising sound on enable and two falling sounds on pause, even when holding
 the key. Disable the sounds and restart to check that the key still works
 silently and that the style is remembered. Check that the tray switch and
 push to talk remain silent too.
+
+### Output switching
+
+With two outputs connected, verify **Automatic switching** starts off.
+Set speakers to **Pause ducking** and the headset to **Enable with** a
+second profile. Send cDuck to the tray. Change the Windows default output
+during ducking and check volume restoration, profile and tray state. Toggle
+manually and wait a few seconds to check that later scans respect the
+override. Disable switching, save and restart. Check that the saved rules
+are still present but inactive. The interactive `--duck` command follows
+enabled output rules too.
 
 ### Updates
 

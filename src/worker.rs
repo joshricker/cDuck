@@ -22,6 +22,8 @@ use std::{
 };
 
 mod diagnostics;
+mod outputs;
+use outputs::Outputs;
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
@@ -36,15 +38,32 @@ enum Command {
     RestoreVolume { token: String },
 }
 
-type Snapshot = Arc<Mutex<Value>>;
+// Keep endpoint identifiers separate from diagnostic reports and the
+// 10 Hz WebView feed. Share the device list until an endpoint changes.
+struct Published {
+    data: Value,
+    outputs: Arc<Outputs>,
+    active: usize,
+    enabled: bool,
+    revision: u64,
+}
+
+type Snapshot = Arc<Mutex<Published>>;
+
+struct Request {
+    command: Command,
+    retain_profile: bool,
+}
 
 pub struct Worker {
     pub settings: Settings,
     pub enabled: bool,
+    pub outputs: Arc<Outputs>,
     pub icons: crate::app_icons::Icons,
     dir: PathBuf,
     frame: Snapshot,
-    sender: Option<mpsc::Sender<Command>>,
+    revision: u64,
+    sender: Option<mpsc::Sender<Request>>,
     handle: Option<thread::JoinHandle<()>>,
 }
 
@@ -58,10 +77,15 @@ impl Worker {
     }
 
     fn submit(&mut self, command: Command) -> Result<(), String> {
+        let mut retain_profile = false;
         if let Command::Save { settings } = &command {
             settings
                 .save(&self.dir)
                 .map_err(|e| format!("Unable to save settings. {e}"))?;
+            // An ordinary edit can race an automatic switch before the next
+            // UI frame. Only an explicit profile selection should override it.
+            retain_profile = settings.active == self.settings.active
+                && settings.profiles.len() == self.settings.profiles.len();
             self.settings = settings.clone();
         }
         let enable = match &command {
@@ -71,8 +95,12 @@ impl Worker {
         self.sender
             .as_ref()
             .unwrap()
-            .send(command)
+            .send(Request {
+                command,
+                retain_profile,
+            })
             .map_err(|_| "Audio thread stopped. Restart cDuck.".to_string())?;
+        self.revision = self.revision.wrapping_add(1);
         if let Some(enabled) = enable {
             self.enabled = enabled;
         }
@@ -80,12 +108,27 @@ impl Worker {
     }
 
     pub fn ducking(&self) -> bool {
-        let data = self.frame.lock().unwrap();
-        data["testing"] == true || data["ducking"] == true
+        let view = self.frame.lock().unwrap();
+        view.data["testing"] == true || view.data["ducking"] == true
+    }
+
+    // Run even when hidden. A frame published before the most recent
+    // command must never roll back a hotkey press or a profile deletion.
+    pub fn sync_outputs(&mut self) -> bool {
+        let view = self.frame.lock().unwrap();
+        if view.revision == self.revision {
+            self.enabled = view.enabled;
+            self.settings.active = view.active;
+        }
+        if Arc::ptr_eq(&view.outputs, &self.outputs) {
+            return false;
+        }
+        self.outputs = view.outputs.clone();
+        true
     }
 
     pub fn frame(&self) -> Value {
-        let mut data = self.frame.lock().unwrap().clone();
+        let mut data = self.frame.lock().unwrap().data.clone();
         if self.handle.as_ref().is_some_and(|h| h.is_finished()) {
             data["error"] = "Audio thread stopped. Restart cDuck.".into();
             data["enabled"] = false.into();
@@ -117,9 +160,14 @@ fn start_in(dir: PathBuf, down: impl Fn(u8) -> bool + Send + 'static) -> io::Res
     let playback = Playback::default();
     let (requests, icons) = crate::app_icons::start();
     let enabled = playback.enabled;
-    let frame = Arc::new(Mutex::new(
-        json!({"enabled":enabled, "sources":[], "firing":[], "recoveryCount":0}),
-    ));
+    let outputs = playback.outputs.clone();
+    let frame = Arc::new(Mutex::new(Published {
+        data: json!({"enabled":enabled, "sources":[], "firing":[], "recoveryCount":0}),
+        active: settings.active,
+        enabled,
+        outputs: outputs.clone(),
+        revision: 0,
+    }));
     let (sender, receiver) = mpsc::channel();
     let (ready, initial) = mpsc::sync_channel(1);
     let snapshot = frame.clone();
@@ -144,6 +192,8 @@ fn start_in(dir: PathBuf, down: impl Fn(u8) -> bool + Send + 'static) -> io::Res
         icons,
         dir,
         enabled,
+        outputs,
+        revision: 0,
         frame,
         sender: Some(sender),
         handle: Some(handle),
@@ -159,6 +209,7 @@ fn open_controller(path: &Path) -> io::Result<Controller> {
 
 struct Playback {
     enabled: bool,
+    outputs: Arc<Outputs>,
     capturing: bool,
     test_until: Option<Instant>,
     reduction: f32,
@@ -173,6 +224,7 @@ impl Default for Playback {
         // Pause lasts for this run only, including while the window is hidden.
         Self {
             enabled: true,
+            outputs: Arc::default(),
             capturing: false,
             test_until: None,
             reduction: 0.0,
@@ -235,7 +287,14 @@ impl Playback {
                 self.test_until = Some(now + Duration::from_secs(2));
                 false
             }
-            Command::Save { settings: next } => {
+            Command::Save { settings: mut next } => {
+                let previous = settings.output_action(&self.outputs.default_id);
+                let action = next.output_action(&self.outputs.default_id);
+                // Removing a different profile renumbers references but is
+                // not a request to override the user's manual pause.
+                let routed = settings.profiles.len() == next.profiles.len()
+                    && action != previous
+                    && self.apply_rule(&mut next, action);
                 let switch = next.active != settings.active
                     || next.profile().name != settings.profile().name;
                 *settings = next;
@@ -243,7 +302,7 @@ impl Playback {
                     self.test_until = None;
                     self.diagnostics.profile_changed();
                 }
-                switch
+                switch || routed
             }
         }
     }
@@ -253,7 +312,7 @@ fn listen(
     mut control: Controller,
     mut settings: Settings,
     mut state: Playback,
-    receiver: mpsc::Receiver<Command>,
+    receiver: mpsc::Receiver<Request>,
     frame: Snapshot,
     down: impl Fn(u8) -> bool,
     requests: crate::app_icons::Requests,
@@ -262,15 +321,28 @@ fn listen(
     let mut detector = Detector::default();
     let mut scan = Instant::now();
     let mut publish = scan;
+    let mut revision = 0_u64;
     loop {
         let rescan = Instant::now() >= scan;
+        let mut routed = false;
         if rescan {
             if let Err(e) = monitor.rescan() {
                 monitor
                     .warnings
                     .push(format!("Windows audio unavailable, retrying. {e}"));
-            } else if monitor.warnings.is_empty() {
-                state.diagnostics.devices(&monitor);
+            } else {
+                if monitor.warnings.is_empty() {
+                    state.diagnostics.devices(&monitor);
+                }
+                // Resolve the rule before sampling any mic or lowering any
+                // session, including on the first scan at sign-in.
+                routed = state.scan_outputs(&monitor, &mut settings);
+                if routed {
+                    control.reset(&monitor);
+                    detector = Detector::default();
+                    state.reduction = 0.0;
+                    publish = Instant::now();
+                }
             }
             requests.scan(&monitor);
             scan = Instant::now() + Duration::from_secs(1);
@@ -290,7 +362,7 @@ fn listen(
                 &[]
             };
             state.reduction = control.tick(profile, &monitor, signals, now, testing || held);
-        } else if rescan {
+        } else if rescan && !routed {
             control.reset(&monitor);
         }
         // Track transitions at the audio cadence, even during a tray-only
@@ -336,12 +408,25 @@ fn listen(
                     &control.original_levels(),
                 );
             }
-            *frame.lock().unwrap() = data;
+            *frame.lock().unwrap() = Published {
+                data,
+                outputs: state.outputs.clone(),
+                active: settings.active,
+                enabled: state.enabled,
+                revision,
+            };
             monitor.reset_peaks();
             publish = now + Duration::from_millis(100);
         }
         match receiver.recv_timeout(Duration::from_millis(10)) {
-            Ok(command) => {
+            Ok(Request {
+                mut command,
+                retain_profile,
+            }) => {
+                revision = revision.wrapping_add(1);
+                if retain_profile && let Command::Save { settings: next } = &mut command {
+                    next.active = settings.active;
+                }
                 if let Command::Save { settings: next } = &command
                     && (settings.profile().triggers != next.profile().triggers
                         || settings.profile().confirm_ms != next.profile().confirm_ms)
@@ -351,6 +436,7 @@ fn listen(
                 publish = Instant::now();
                 if state.command(command, &mut settings, publish) {
                     control.reset(&monitor);
+                    detector = Detector::default();
                     state.reduction = 0.0;
                 }
                 if let Some(token) = state.restore_token.take() {

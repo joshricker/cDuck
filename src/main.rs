@@ -136,9 +136,10 @@ fn run(live: bool, terminal: bool, duck: bool) -> Result<(), Box<dyn std::error:
 
     windows::core::init_mta()?;
     let dir = config::state_dir()?;
-    let settings = config::Settings::load(&dir)?;
+    let mut settings = config::Settings::load(&dir)?;
     let mut controller = duck.then(|| engine::Controller::new(&dir)).transpose()?;
-    let profile = settings.profile();
+    let mut enabled = duck;
+    let mut output = String::new();
     let mut detector = trigger::Detector::default();
     let mut monitor = audio::Monitor::default();
     let mut screen = if live && terminal {
@@ -159,18 +160,35 @@ fn run(live: bool, terminal: bool, duck: bool) -> Result<(), Box<dyn std::error:
                 monitor
                     .warnings
                     .push(format!("Windows audio unavailable, retrying: {error}"));
+            } else if let Some(control) = controller.as_mut() {
+                if output != monitor.default_output {
+                    output.clone_from(&monitor.default_output);
+                    if let Some(action) = settings.output_action(&output) {
+                        enabled = action.enabled;
+                        if let Some(index) = action.profile {
+                            settings.active = index;
+                        }
+                        detector = trigger::Detector::default();
+                        held = false;
+                        reduction = 0.0;
+                        control.reset(&monitor);
+                    }
+                } else if !enabled {
+                    control.reset(&monitor);
+                }
             }
             next_scan = Instant::now() + Duration::from_secs(1);
         }
 
+        let profile = settings.profile();
         // Read several times per frame so a brief peak between redraws is visible.
         let frame_end = Instant::now() + Duration::from_millis(100);
         monitor.reset_peaks();
         loop {
-            monitor.sample(profile, duck);
+            monitor.sample(profile, enabled);
             let now = Instant::now();
             detector.tick(profile, &monitor, now);
-            if let Some(control) = controller.as_mut() {
+            if let Some(control) = controller.as_mut().filter(|_| enabled) {
                 held = profile
                     .push_to_talk
                     .is_some_and(|key| key.held(push_to_talk::down));
@@ -185,7 +203,9 @@ fn run(live: bool, terminal: bool, duck: bool) -> Result<(), Box<dyn std::error:
         monitor.trigger_status = format!(
             "{} | {}",
             profile.name,
-            if held {
+            if duck && !enabled {
+                "Paused for this output".to_owned()
+            } else if held {
                 "Push to talk held".to_owned()
             } else if detector.firing.is_empty() {
                 "Listening for triggers".to_owned()
@@ -200,7 +220,7 @@ fn run(live: bool, terminal: bool, duck: bool) -> Result<(), Box<dyn std::error:
             monitor.trigger_status = format!("{status} | {}", monitor.trigger_status);
         }
         if let Some(screen) = &mut screen {
-            if !screen.draw(&monitor)? {
+            if !screen.draw(&monitor, enabled)? {
                 break;
             }
         } else {

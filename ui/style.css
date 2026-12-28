@@ -243,7 +243,22 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .key-binding output { color: var(--gold); font-weight: 600; overflow-wrap: anywhere }
 .key-binding button { flex: none }
 .key-binding button.listening { border-color: var(--gold); color: var(--gold) }
-.shortcut-settings { padding: 13px; background: var(--inset); border: 1px solid var(--edge); border-radius: 10px }
+.output-devices, .shortcut-settings { padding: 13px; background: var(--inset); border: 1px solid var(--edge); border-radius: 10px }
+.output-devices summary { display: flex; align-items: center; cursor: pointer; gap: 10px; padding: 13px; margin: -13px;
+  border-radius: inherit; scroll-margin-top: 4px }
+.output-devices summary:hover { background: var(--soft) }
+.output-devices summary span { flex: 1; min-width: 0 }
+.output-devices summary small { margin-top: 2px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+.output-devices summary svg:first-child, .output-devices:has(input:checked) .rule-count { color: var(--gold) }
+.output-devices summary svg:last-child { color: var(--muted) }
+.output-devices[open] summary svg:last-child { transform: rotate(180deg) }
+.output-devices .setting { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--edge) }
+.output-devices p { margin-top: 7px }
+.output-device { display: grid; align-items: baseline; grid-template-columns: minmax(0, 1fr) auto; gap: 7px;
+  padding-top: 11px; margin-top: 11px; border-top: 1px solid var(--edge) }
+.output-device span { overflow-wrap: anywhere; font-weight: 550; font-size: 13px }
+.output-device.current small { font-weight: 600; color: var(--aqua) }
+.output-device select { grid-column: 1 / -1; width: 100%; background: var(--panel); text-overflow: ellipsis }
 .shortcut-controls:not([hidden]) { display: grid; gap: 10px; margin-top: 10px }
 .shortcut-controls .key-binding { gap: 6px }
 .shortcut-controls output { flex: 1; min-width: 0 }

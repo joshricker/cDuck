@@ -233,7 +233,7 @@ pub fn add(settings: &Settings, mut profile: Profile) -> Result<Settings, String
 mod tests {
     use super::*;
     use crate::{
-        config::{Mode, SoundStyle, Source, Target, UpdateMode},
+        config::{Mode, OutputRule, SoundStyle, Source, Target, UpdateMode},
         push_to_talk::Binding,
     };
     use serde_json::{Value, json};
@@ -284,8 +284,20 @@ mod tests {
             updates: UpdateMode::Manual,
             sound_style: SoundStyle::Original,
             toggle_sounds: false,
+            output_switching: true,
+            output_rules: vec![OutputRule {
+                id: "output:private-device".into(),
+                name: "Private headset".into(),
+                enabled: true,
+                profile: Some(0),
+            }],
             ..Settings::default()
         };
+        let exported = String::from_utf8(encode(current.profile()).unwrap()).unwrap();
+        assert!(!exported.contains("outputRules"));
+        assert!(!exported.contains("outputSwitching"));
+        assert!(!exported.contains("private-device"));
+        assert!(!exported.contains("Private headset"));
         let mut incoming = current.profile().clone();
         incoming.name = "default".into();
         incoming.triggers[1].direct_input = true;
@@ -357,6 +369,9 @@ mod tests {
                 "{pointer}"
             );
         }
+        let mut bad = document.clone();
+        bad["outputRules"] = json!([]);
+        assert!(decode(&serde_json::to_vec(&bad).unwrap()).is_err());
         let mut bad = document;
         bad["startWithWindows"] = true.into();
         assert!(decode(&serde_json::to_vec(&bad).unwrap()).is_err());
