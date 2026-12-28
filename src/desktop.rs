@@ -311,7 +311,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let worker = worker::start()?;
     let tray = Tray::new(&worker)?;
     let window = WindowBuilder::new()
-        .with_title("cDuck")
+        .with_title(concat!("cDuck v", env!("CARGO_PKG_VERSION")))
         .with_theme(Some(Theme::Dark))
         .with_background_color(BACKGROUND)
         .with_window_icon(Some(Icon::from_rgba(ICON.to_vec(), 64, 64)?))

@@ -1,0 +1,98 @@
+# Building cDuck
+
+Use Windows with [stable Rust](https://rust-lang.org/tools/install/) and the
+[C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+with the **Desktop development with C++** workload. Open the project folder in
+VS Code, choose **Terminal → New Terminal**, and run
+
+```powershell
+cargo run --locked
+```
+
+Cargo downloads dependencies on the first build. The release executable embeds
+the window, artwork and tray icon. The other files in the build folder can stay
+on the development PC.
+
+| Command | Result |
+| --- | --- |
+| `cargo run` | Open the desktop window |
+| `cargo run -- --once` | One text snapshot, then exit |
+| `cargo run -- --watch` | Continuous output even when using a pipe |
+| `cargo run -- --settings` | Create a settings file if needed and print its location |
+| `cargo run -- --duck` | Start ducking in an interactive terminal. Press Q to restore and exit |
+| `cargo build --release --locked` | Build `target\release\cDuck.exe` for Windows |
+| `.\tools\package.ps1` | Build an x64 ZIP in `target` with the Visual C++ runtime linked into the app |
+
+For the interactive console, press **Q** or **Esc** to exit and use the
+**Up** and **Down** arrows to scroll. Quit the desktop app before using
+`--duck`. Only one controller runs per Windows session.
+
+## Packaging for Windows x64
+
+Run `.\tools\package.ps1` in PowerShell 7 on a Windows x64 MSVC host.
+The script remaps local build paths, checks the executable version and packages
+the app, user guide and third-party notices. `tools/notices.ps1` reads license
+files from the locked Cargo dependencies. The three WebView2 bindings share
+the [upstream MIT license](https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE)
+in `tools/webview2-rs-LICENSE` because their crates omit the workspace license.
+
+## Console and profiles
+
+The default profile watches every Discord.exe session and the Windows default
+communications microphone. The status shows which sources cross their thresholds.
+For manual configuration, quit cDuck, use `--settings`
+to create the file, edit it, then restart cDuck. Use the IDs printed by
+`--once` for other apps or a particular microphone. `input:default` follows the
+current communications device. The default trigger requires about 40 ms above
+−38 dBFS, with 30 ms smoothing and no extra gain.
+
+The read-only `--once` and `--watch` commands use ordinary Windows meters
+even when the desktop profile uses isolated app audio or direct mic metering.
+Run cDuck in the Windows session that owns the audio devices.
+
+## Project files
+
+| File | Purpose |
+| --- | --- |
+| `src/main.rs` | Handles command-line options and schedules meter updates. |
+| `src/desktop.rs` | Hosts the embedded window, tray icon and keyboard shortcut. |
+| `src/startup.rs` | Manages the optional per-user sign-in shortcut. |
+| `src/worker.rs` | Runs the audio engine independently of the window. |
+| `ui/` | Contains the interface, styles and duck artwork. |
+| `src/audio.rs` | Finds devices and app sessions and reads Windows peak meters. |
+| `src/app_audio.rs` | Isolates playback for selected trigger processes. |
+| `src/capture.rs` | Reads and releases Windows audio packets for both optional meter modes. |
+| `src/mic.rs` | Opens selected microphones for optional direct metering. |
+| `src/pcm.rs` | Measures the loudest sample across audio channels. |
+| `src/config.rs` | Saves and checks settings and profiles. |
+| `src/trigger.rs` | Matches sessions to triggers and checks their levels. |
+| `src/engine.rs` | Applies target rules, hold time and fade curves. |
+| `src/mixer.rs` | Controls and restores individual playback volumes. |
+| `src/display.rs` | Draws the meters and handles keyboard controls. |
+| `Cargo.toml` | Defines the application, version, and dependencies. |
+| `Cargo.lock` | Records the exact dependency versions used for this build. |
+| `.gitignore` | Keeps generated files in `target/` out of Git. |
+
+## Checks
+
+Run `cargo test --locked`, `cargo fmt --check` and
+`cargo clippy --locked --all-targets -- -D warnings` for the automated checks.
+With cDuck closed and a Windows playback device available, run
+`cargo test --locked -- --ignored --test-threads=1` for the live Windows tests.
+They use private, silent sessions, simulated push-to-talk input and a test
+process that reconnects and restarts. The isolation tests use only the
+silent test executable and require process loopback support. Check actual
+speech, game playback, the key binding and microphone in a Discord call.
+
+### Voice call
+
+1. With ducking enabled, play music and join a Discord voice channel.
+2. Have someone else speak, then speak yourself. The music should get quieter
+   each time. Discord should stay at its original volume.
+3. Leave and rejoin the channel, then fully quit Discord and reopen it. Keep
+   cDuck running and check that both triggers work without selecting them again.
+4. Open another playback app mid-call in **All except triggers** mode. Check
+   that it ducks too. Pause ducking and check the original volumes return.
+
+If you use Remote Desktop, the session may only expose **Remote Audio**.
+Use a PC with a local headset for the final call check.

@@ -1,5 +1,6 @@
 # Produce an x64 zip with the Visual C++ runtime linked into the executable.
 $ErrorActionPreference = 'Stop'
+$originalFlags = $env:CARGO_ENCODED_RUSTFLAGS
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
     if ((rustc -vV) -notcontains 'host: x86_64-pc-windows-msvc') {
@@ -8,16 +9,33 @@ try {
     $project = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw 'Could not read Cargo metadata.' }
     $version = $project.packages[0].version
-    cargo rustc --release --locked --bin cDuck -- -C target-feature=+crt-static
+    # Apply path remapping to dependencies too. Their panic messages can embed
+    # absolute paths from the builder's Cargo cache. Preserve spaces in paths.
+    $flags = @(
+        "--remap-path-prefix=$env:USERPROFILE=/home"
+        "--remap-path-prefix=$($project.workspace_root)=/cDuck"
+    )
+    if ($originalFlags) { $flags = @($originalFlags) + $flags }
+    $env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]31
+    cargo rustc --release --locked --bin cDuck -- -C target-feature=+crt-static -C strip=symbols
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
     $exe = Join-Path $project.target_directory 'release\cDuck.exe'
     if ((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -ne $version) {
         throw 'The executable does not match the package version.'
     }
+    $binary = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($exe))
+    foreach ($path in @($env:USERPROFILE, $project.workspace_root)) {
+        if ($path -and $binary.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+            throw 'A local build path remains in the release executable.'
+        }
+    }
+    $notices = Join-Path $project.target_directory 'ThirdPartyNotices.txt'
+    & (Join-Path $PSScriptRoot 'notices.ps1') -Destination $notices
     $zip = Join-Path $project.target_directory "cDuck-v$version-windows-x64.zip"
-    Compress-Archive -LiteralPath $exe, 'README.md' -DestinationPath $zip -Force
+    Compress-Archive -LiteralPath $exe, 'README.md', $notices -DestinationPath $zip -Force
     Get-Item -LiteralPath $zip
 }
 finally {
+    $env:CARGO_ENCODED_RUSTFLAGS = $originalFlags
     Pop-Location
 }

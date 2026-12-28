@@ -336,10 +336,10 @@ function updateFrame() {
   $('talkHeld').hidden = !held;
   $('enable').checked = frame.enabled;
   $('test').disabled = !!frame.testing;
-  $('test').querySelector('span').textContent = frame.testing ? 'Testing…' : 'Test for 2s';
+  $('test').querySelector('span').textContent = frame.testing ? 'Previewing…' : 'Preview for 2s';
   const busy = frame.testing || frame.ducking;
   $('lamp').className = busy ? 'busy' : frame.enabled ? 'on' : '';
-  $('status').textContent = frame.testing ? 'Testing' : frame.ducking ? 'Ducking'
+  $('status').textContent = frame.testing ? 'Previewing' : frame.ducking ? 'Ducking'
     : frame.enabled ? 'Listening' : 'Ducking off';
   const hasTarget = targetRows.some(({item}) => item.enabled && sources.has(item.id));
   $('detail').textContent = busy && !hasTarget ? 'No connected targets'
