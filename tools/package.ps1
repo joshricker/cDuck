@@ -1,4 +1,6 @@
-# Produce an x64 zip with the Visual C++ runtime linked into the executable.
+# Produce matching Windows x64 and source ZIPs.
+param([string]$OutputDirectory)
+
 $ErrorActionPreference = 'Stop'
 $originalFlags = $env:CARGO_ENCODED_RUSTFLAGS
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
@@ -31,9 +33,13 @@ try {
     }
     $notices = Join-Path $project.target_directory 'ThirdPartyNotices.txt'
     & (Join-Path $PSScriptRoot 'notices.ps1') -Destination $notices
-    $zip = Join-Path $project.target_directory "cDuck-v$version-windows-x64.zip"
-    Compress-Archive -LiteralPath $exe, 'README.md', $notices -DestinationPath $zip -Force
-    Get-Item -LiteralPath $zip
+    if (!$OutputDirectory) { $OutputDirectory = $project.target_directory }
+    $out = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory))
+    $source = Join-Path $out.FullName "cDuck-v$version-source.zip"
+    & (Join-Path $PSScriptRoot 'source.ps1') -Destination $source
+    $zip = Join-Path $out.FullName "cDuck-v$version-windows-x64.zip"
+    Compress-Archive -LiteralPath $exe, 'README.md', 'LICENSE', $notices -DestinationPath $zip -Force
+    Get-Item -LiteralPath $zip, $source
 }
 finally {
     $env:CARGO_ENCODED_RUSTFLAGS = $originalFlags

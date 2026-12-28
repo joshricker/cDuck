@@ -1,3 +1,6 @@
+// Copyright (C) 2026 codec
+// SPDX-License-Identifier: GPL-3.0-only
+
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 #[cfg(windows)]
@@ -85,6 +88,8 @@ fn main() -> std::process::ExitCode {
                 "  --duck    Enable volume control in an interactive terminal. Q restores and exits."
             );
             println!("  --settings   Create the default profile if missing and show its path");
+            println!("Copyright (C) 2026 codec. No warranty. You may modify and redistribute");
+            println!("cDuck under GNU GPL version 3 only. See LICENSE for the terms.");
             return ExitCode::SUCCESS;
         }
         _ => {

@@ -3,6 +3,9 @@ name = "cduck"
 version = "0.7.4"
 edition = "2024"
 description = "Automatic audio ducking for Windows voice chat"
+license = "GPL-3.0-only"
+repository = "https://github.com/joshricker/cDuck"
+include = ["Cargo.lock", "build.rs", "src/**", "ui/**", "tools/**", "LICENSE", "README.md", "DEVELOPMENT.md"]
 publish = false
 
 [[bin]]

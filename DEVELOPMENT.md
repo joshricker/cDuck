@@ -21,7 +21,7 @@ on the development PC.
 | `cargo run -- --settings` | Create a settings file if needed and print its location |
 | `cargo run -- --duck` | Start ducking in an interactive terminal. Press Q to restore and exit |
 | `cargo build --release --locked` | Build `target\release\cDuck.exe` for Windows |
-| `.\tools\package.ps1` | Build an x64 ZIP in `target` with the Visual C++ runtime linked into the app |
+| `.\tools\package.ps1` | Build the Windows x64 ZIP and its matching source ZIP in `target` |
 
 For the interactive console, press **Q** or **Esc** to exit and use the
 **Up** and **Down** arrows to scroll. Quit the desktop app before using
@@ -29,9 +29,20 @@ For the interactive console, press **Q** or **Esc** to exit and use the
 
 ## Packaging for Windows x64
 
-Run `.\tools\package.ps1` in PowerShell 7 on a Windows x64 MSVC host.
-The script remaps local build paths, checks the executable version and packages
-the app, user guide and third-party notices. `tools/notices.ps1` reads license
+Run `.\tools\package.ps1` in PowerShell 7 on a Windows x64 MSVC host. Use
+`-OutputDirectory target\preview` to keep a local build separate from
+previously packaged files. Distribute both ZIPs together for each version.
+
+- `cDuck-v<version>-windows-x64.zip` contains the app, user guide, GNU GPL
+  version 3 and third-party notices.
+- `cDuck-v<version>-source.zip` contains the project files selected by
+  `Cargo.toml`, build scripts, this guide and the original Windows dependency
+  archives under `crates/`. Each `.crate` is a gzip-compressed tar archive.
+  Extract the source ZIP and run `cargo build --release --locked` in its root
+  to rebuild. Cargo uses its own cache and downloads missing packages.
+
+The script remaps local build paths and checks the executable version.
+`tools/notices.ps1` reads license
 files from the locked Cargo dependencies. The three WebView2 bindings share
 the [upstream MIT license](https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE)
 in `tools/webview2-rs-LICENSE` because their crates omit the workspace license.

@@ -761,7 +761,9 @@ function preferences({enabled, moved, temporary, error}) {
     option('startMinimized', 'Start minimized', 'Open in the system tray without showing the window.'),
     option('closeToTray', 'Close to system tray', 'Keep cDuck running when the window closes.'),
     option('minimizeToTray', 'Minimize to system tray'),
-    option('hotkey', 'Toggle ducking shortcut', 'Ctrl + Shift + D turns ducking on or off. Set a push-to-talk key under Triggers.')
+    option('hotkey', 'Toggle ducking shortcut', 'Ctrl + Shift + D turns ducking on or off. Set a push-to-talk key under Triggers.'),
+    help('© 2026 codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
+      + 'There is no warranty. See LICENSE for the terms.')
   ], [
     button('Quit cDuck', () => send('quit'), 'danger'),
     cancel(),

@@ -189,4 +189,17 @@ highest active mixer level, falling back to idle sessions when necessary.
 version, Windows version and the apps involved. The ZIP includes
 `ThirdPartyNotices.txt` for the bundled dependencies. For build instructions
 and command-line options, see the
-[developer guide](https://github.com/joshricker/cDuck/blob/v0.7.4/DEVELOPMENT.md).
+[developer guide](https://github.com/joshricker/cDuck/blob/main/DEVELOPMENT.md).
+
+## License
+
+Copyright © 2026 codec
+
+You may use, modify and redistribute cDuck under the GNU General Public
+License, version 3 only (`GPL-3.0-only`). cDuck comes without warranty.
+See [LICENSE](LICENSE) for the full terms. Third-party components retain
+their own licenses.
+
+For builds that include this license, download the matching
+`cDuck-v<version>-source.zip` alongside the Windows ZIP. It includes the
+cDuck source, build instructions and Windows dependency archives.
