@@ -93,6 +93,10 @@ Run cDuck in the Windows session that owns the audio devices.
 | --- | --- |
 | `src/main.rs` | Handles command-line options and schedules meter updates. |
 | `src/desktop.rs` | Hosts the embedded window, tray icon and keyboard shortcut. |
+| `src/desktop/indicator.rs` | Renders the listening, paused and ducking tray states. |
+| `src/app_icons.rs` | Extracts and caches local app icons off the audio thread. |
+| `src/profile_io.rs` | Handles profile JSON validation and native file dialogs. |
+| `src/mixer/recovery.rs` | Inspects pending restores and rechecks live volumes before a manual restore. |
 | `src/startup.rs` | Manages the optional per-user sign-in shortcut. |
 | `src/worker.rs` | Runs the audio engine independently of the window. |
 | `src/worker/diagnostics.rs` | Tracks recent changes and prepares live trigger, session and device readings. |
@@ -122,7 +126,7 @@ With cDuck closed and a Windows playback device available, run the local
 Windows tests separately from the GitHub check.
 
 ```powershell
-cargo test --locked -- --ignored --test-threads=1 isolate_this_silent_process isolated_process_is_shared isolated_windows_session rediscover_after_rejoin worker_publishes_detail
+cargo test --locked -- --ignored --test-threads=1 isolate_this_silent_process isolated_process_is_shared isolated_windows_session rediscover_after_rejoin worker_publishes_detail worker_recovery_window
 ```
 
 They use private, silent sessions, simulated push-to-talk input and a test
@@ -159,6 +163,11 @@ backup, saved profiles and restored volumes after restart.
 5. Open **Diagnostics** and compare the active trigger and playback volumes
    with what you heard. Switch audio devices and check the activity list.
    Export a report and verify that it contains no names, paths or bindings.
+6. With two apps playing at comfortable levels, open **Volume recovery**
+   during ducking and restore one session. Only that session should recover.
+   After silence, trigger again and check that both apps duck.
+7. Switch profiles from the tray. Check that the old volumes return and the
+   new triggers take effect. Reopen cDuck and verify the selected profile.
 
 If you use Remote Desktop, the session may only expose **Remote Audio**.
 Use a PC with a local headset for the final call check.

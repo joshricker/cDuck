@@ -16,6 +16,9 @@ use windows::{
     core::{Interface, PWSTR},
 };
 
+mod recovery;
+pub use recovery::RecoveryEntry;
+
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub reduction: f32,
@@ -64,6 +67,7 @@ enum Gate {
 struct Channel<V> {
     volume: V,
     group: String,
+    name: String,
     gate: Gate,
 }
 
@@ -75,6 +79,11 @@ struct Saved {
     baseline: f32,
     last: f32,
     timestamp: u64,
+    #[serde(default)]
+    name: String,
+    // A token identifies one ducking event, never a Windows session or path.
+    #[serde(skip, default = "recovery::next_token")]
+    token: u64,
 }
 
 fn now() -> u64 {
@@ -175,9 +184,12 @@ impl<V: Volume> Channel<V> {
         if !matches!(self.gate, Gate::Pending) {
             return Ok(());
         }
-        if let Some(saved) = book.saved.get(instance) {
+        if let Some(saved) = book.saved.get_mut(instance) {
             if !same(self.volume.read()?, saved.last) {
                 book.forget(instance);
+            } else {
+                saved.token = recovery::next_token();
+                saved.name.clone_from(&self.name);
             }
             self.gate = Gate::Waiting;
             return Ok(());
@@ -202,10 +214,12 @@ impl<V: Volume> Channel<V> {
             return Ok(());
         }
         let key = old.clone();
-        if let Some(saved) = book.saved.remove(&key) {
+        if let Some(mut saved) = book.saved.remove(&key) {
             // A different value is the app's new baseline. Retire the old
             // record so a future slider change can't accidentally match it.
             if same(level, saved.last) {
+                saved.token = recovery::next_token();
+                saved.name.clone_from(&self.name);
                 book.saved.insert(instance.into(), saved);
             }
             book.dirty = true;
@@ -281,6 +295,8 @@ impl<V: Volume> Channel<V> {
                     baseline: base,
                     last: desired,
                     timestamp: now(),
+                    name: self.name.clone(),
+                    token: recovery::next_token(),
                 },
             );
             // Save the baseline before the first write. Fail closed if storage
@@ -426,6 +442,7 @@ impl Mixer {
                 let channel = Channel {
                     volume,
                     group: group.unwrap_or_default(),
+                    name: meter.name.clone(),
                     gate,
                 };
                 self.bindings.insert(
@@ -512,17 +529,18 @@ mod tests {
         }
     }
 
-    const DUCK: Limits = Limits {
+    pub(super) const DUCK: Limits = Limits {
         reduction: 0.6,
         min: 0.0,
         max: 1.0,
         threshold_db: -80,
     };
 
-    fn channel() -> Channel<Cell<f32>> {
+    pub(super) fn channel() -> Channel<Cell<f32>> {
         Channel {
             volume: Cell::new(0.8),
             group: "app".into(),
+            name: "Game.exe".into(),
             gate: Gate::Waiting,
         }
     }
@@ -535,7 +553,7 @@ mod tests {
         }
     }
 
-    fn scratch() -> Journal {
+    pub(super) fn scratch() -> Journal {
         Journal {
             path: std::env::temp_dir().join(format!("cduck-{:?}.json", GUID::new().unwrap())),
             saved: BTreeMap::new(),
@@ -837,6 +855,7 @@ mod tests {
         let mut book = scratch();
         let mut channel = Channel {
             group: "private".into(),
+            name: "test.exe".into(),
             volume: volume.clone(),
             gate: Gate::Waiting,
         };

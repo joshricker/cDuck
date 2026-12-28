@@ -3,7 +3,7 @@
 use crate::{
     audio::Monitor,
     config::{Curve, Mode, Profile},
-    mixer::{Limits, Mixer},
+    mixer::{Limits, Mixer, RecoveryEntry},
 };
 use std::{collections::HashMap, io, path::Path, time::Instant};
 use windows::{
@@ -82,6 +82,18 @@ impl Controller {
 
     pub fn original_levels(&self) -> HashMap<(usize, usize), f32> {
         self.mixer.original_levels()
+    }
+
+    pub fn recovery_count(&self) -> usize {
+        self.mixer.recovery_count()
+    }
+
+    pub fn recovery(&self, monitor: &Monitor) -> Option<Vec<RecoveryEntry>> {
+        self.mixer.recovery(monitor)
+    }
+
+    pub fn restore_volume(&mut self, token: u64, monitor: &Monitor) -> Result<(), &'static str> {
+        self.mixer.restore_volume(token, monitor)
     }
 
     pub fn phase(&self, level: f32, now: Instant) -> &'static str {

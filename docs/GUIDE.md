@@ -7,10 +7,16 @@ and a game the target. Either side of the conversation will lower the game.
 [First call](#get-started) · [Discord](#discord-audio-isolation) ·
 [Microphone](#if-the-microphone-stays-silent) · [Push to talk](#use-push-to-talk) ·
 [Profiles](#profiles-triggers-and-targets) · [Volume](#volume-and-timing) ·
+[Recovery](#volume-recovery) · [Window and tray](#window-and-tray) ·
 [Diagnostics](#live-diagnostics) · [Startup](#start-with-windows) · [Updates](#updates) ·
 [Privacy](#privacy-and-local-data)
 
 ## Get started
+
+On a fresh v0.9.0 installation, quick setup lets you choose Discord and
+microphone triggers, set a reduction and decide whether to lower all other
+apps. Choose **Use defaults** to skip it. If you already have a settings
+file, cDuck opens your saved profile directly.
 
 1. Download the ZIP ending in **-windows-x64.zip** from the
    [latest release](https://github.com/joshricker/cDuck/releases/latest).
@@ -30,6 +36,25 @@ and a game the target. Either side of the conversation will lower the game.
 **Ducking starts on.** Press **Ctrl+Shift+D** to pause or resume it. Closing
 the window sends cDuck to the system tray by default. Click the tray icon to
 reopen it. To exit, choose **Quit cDuck** from the tray menu or Settings.
+
+## Window and tray
+
+In v0.9.0, click **Compact window** beside the gear to keep just the trigger
+meters and ducking controls in view. Use **Expand window** to bring the
+targets and timing controls back. The compact layout lasts until you expand
+or quit. For lighter colors, turn on **Light theme** in Settings and save.
+
+![Compact window in the light theme with Discord and microphone meters](images/compact.png)
+
+Right-click the tray icon and open **Profiles** to switch without bringing
+up the window. A check mark identifies the current profile. The regular
+duck means listening, a green down arrow indicates ducking or a preview,
+and a grey duck with pause bars means ducking is off. Hover for the status
+and profile name.
+
+When ducking starts, the duck in the window briefly dips. It stays still
+when reduced motion is enabled. cDuck uses icons from running apps when
+available and built-in symbols for apps without an accessible icon.
 
 ## Read the meters
 
@@ -156,6 +181,21 @@ Each profile has its own triggers, target mode, exclusions and response curve.
   **Advanced** for a smooth, linear or fast fade and a trigger delay that
   helps filter out brief sounds.
 
+## Transfer a profile
+
+Starting in v0.9.0, select the profile you want to share and open the
+profile menu again. Choose **Export active → Save file**. The JSON file
+contains that profile's rules, timing, app names, specific microphone
+names and identifiers, and any push-to-talk binding. Review these details
+before sharing. Your desktop preferences and volume history stay local.
+
+On the other PC, choose **Import profile**, select the JSON file and
+review the preview. Choose **Add profile** to keep it. The active profile
+doesn't change. A duplicate gets a numbered name, such as **Gaming (2)**.
+Select the new profile to use it. If a saved microphone is offline,
+select the input you use on this PC. Direct mic metering can open the
+mic as soon as you activate the profile.
+
 ## Volume and timing
 
 New profiles reduce other apps by 80% over 100 ms, wait for half a second
@@ -188,6 +228,22 @@ If several sessions could match, cDuck leaves that level alone until it can
 identify the match. A different slider value takes priority. Check the
 Windows mixer if an app changes audio devices, another program also changes
 volumes, or cDuck is forced to exit during a fade.
+
+## Volume recovery
+
+In v0.9.0, open **Targets → Volume recovery**. The count includes sessions
+being ducked now and sessions waiting to come back. Check the app, output
+and original volume before choosing **Restore**. That session returns to
+its original volume immediately and stays there for the rest of this duck.
+Other sessions keep their own settings. The next conversation can lower
+the restored app again.
+
+![Volume recovery showing current and original levels for three running apps and one offline app](images/recovery.png)
+
+If **Restore** is disabled, the app may be offline, several sessions may
+match, or Windows may not be able to read the slider. cDuck checks again
+as sessions return. If you change a mixer slider yourself, your adjustment
+takes priority.
 
 ## Live diagnostics
 
@@ -285,10 +341,12 @@ By default cDuck stores its data in `%APPDATA%\cDuck`.
 | Item | What it contains |
 | --- | --- |
 | `settings.json` | Profiles, selected apps and devices, keyboard or mouse bindings and preferences. |
-| `volumes.json` | Windows audio session identifiers, volume levels and timestamps for pending restores. These identifiers may contain local paths. |
+| `volumes.json` | Windows audio session identifiers, app names, volume levels and timestamps for pending restores. These identifiers may contain local paths. |
 | `WebView2` | The local browser profile used to display the desktop window. |
 
-Keep these files private. To remove cDuck, disable **Start with Windows**,
+App icons are read locally from running Windows executables and cached in
+memory. Exported profiles are separate files in the location you choose.
+Keep settings and volume history private. To remove cDuck, disable **Start with Windows**,
 save and choose **Quit cDuck** to restore volumes. You can then delete
 the files you extracted and, if you want to discard your profiles and any pending
 volume restores, its data folder.

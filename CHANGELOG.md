@@ -1,5 +1,15 @@
 # cDuck changelog
 
+## 0.9.0 (unreleased)
+
+- Added app icons from local Windows executables, a light theme, a compact
+  window, a short duck animation and a tray icon that shows ducking status.
+- Added optional quick setup on first launch. Existing settings carry over.
+- Switch profiles from the tray. Export the active profile as JSON or review
+  an import and add it as a separate, inactive profile.
+- Open **Targets → Volume recovery** to inspect saved levels. Restore one
+  live session without affecting the other apps or losing manual adjustments.
+
 ## 0.8.0 (unreleased)
 
 - Added **Live diagnostics** with recent activity, trigger readings, individual

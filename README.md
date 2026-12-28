@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/joshricker/cDuck/releases/latest"><img src="docs/images/windows.svg" alt="Download for Windows x64"></a>
-  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.8.0"></a>
+  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.9.0"></a>
   <a href="LICENSE"><img src="docs/images/license.svg" alt="GNU GPL v3 only"></a>
 </p>
 
@@ -13,6 +13,9 @@ When the call goes quiet, each app fades back to its own volume.
 Use your microphone, Discord, or a push-to-talk key to trigger the change.
 
 [**Download for Windows**](https://github.com/joshricker/cDuck/releases/latest) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md)
+
+The screenshots show the v0.9.0 development build. See the release notes
+for the features included in the latest download.
 
 ![cDuck’s Gaming profile with Discord triggering an 80% reduction while the microphone stays below its threshold](docs/images/cduck.png)
 
@@ -54,6 +57,9 @@ Closing the window sends cDuck to the tray by default. Choose **Quit cDuck** to 
 | Use push to talk | Set the same [key or mouse button](docs/GUIDE.md#use-push-to-talk) as your chat app. Turn off the mic trigger and leave Discord on. |
 | Keep music at its usual volume | Add your music player to **Exclusions**. |
 | Give each game different settings | Duplicate your profile using the menu beside the duck. Adjust the targets and fades for that game. |
+| Move a profile to another PC | Use [Export active and Import profile](docs/GUIDE.md#transfer-a-profile) in the profile menu. |
+| Keep an eye on the mic during a game | Click [Compact window](docs/GUIDE.md#window-and-tray) beside Settings. Right-click the tray icon to switch profiles. |
+| Bring one app back to its usual level | Open [Volume recovery](docs/GUIDE.md#volume-recovery) under Targets and choose the session to restore. |
 
 **Restarting Discord or rejoining a call?** cDuck picks up the new audio
 sessions automatically. New Discord triggers use
@@ -67,7 +73,7 @@ locally and discards it without saving or sending it anywhere.
 
 ## Help and feedback
 
-**Unexpected ducking?** In v0.8.0, open [Diagnostics](docs/GUIDE.md#live-diagnostics)
+**Unexpected ducking?** In v0.8.0 or later, open [Diagnostics](docs/GUIDE.md#live-diagnostics)
 to see which trigger fired and compare each app's original and current volume.
 You can save a text report locally and review it before sharing.
 

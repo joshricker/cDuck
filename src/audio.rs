@@ -4,7 +4,7 @@
 //! Rebuild the list periodically and reuse the handles between scans.
 
 use crate::{app_audio, capture::Reading, config::Profile, mic};
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, ffi::OsString, os::windows::ffi::OsStringExt, path::PathBuf};
 use windows::Win32::{
     Devices::FunctionDiscovery::PKEY_Device_FriendlyName,
     Foundation::{HANDLE, S_OK, STILL_ACTIVE},
@@ -55,6 +55,8 @@ pub struct Meter {
     app_volume: Option<ISimpleAudioVolume>,
     pid: Option<u32>,
     owner: Option<Owned<HANDLE>>,
+    // Only set from the live process handle. Never serialized into a frame.
+    pub(crate) executable: Option<PathBuf>,
     pub app_status: Option<app_audio::Status>,
 }
 
@@ -81,6 +83,7 @@ impl Meter {
             session: None,
             pid: None,
             owner: None,
+            executable: None,
             app_status: None,
         }
     }
@@ -423,11 +426,21 @@ fn session_meter(control: IAudioSessionControl) -> Result<Option<Meter>> {
         return Ok(None);
     }
     // S_FALSE is also a successful call, but only S_OK means system sounds.
-    let (name, pid, id, owner) = if unsafe { session.IsSystemSoundsSession() } == S_OK {
-        ("System sounds".to_owned(), None, "system".to_owned(), None)
+    let (name, pid, id, owner, executable) = if unsafe { session.IsSystemSoundsSession() } == S_OK {
+        (
+            "System sounds".to_owned(),
+            None,
+            "system".to_owned(),
+            None,
+            None,
+        )
     } else {
         let pid = unsafe { session.GetProcessId()? };
-        let (name, owner) = process_info(pid).unzip();
+        let (executable, owner) = process_info(pid).unzip();
+        let name = executable
+            .as_ref()
+            .and_then(|path| path.file_name())
+            .map(|name| name.to_string_lossy().into_owned());
         let id = name
             .as_ref()
             .map(|name| format!("app:{}", name.to_lowercase()))
@@ -437,6 +450,7 @@ fn session_meter(control: IAudioSessionControl) -> Result<Option<Meter>> {
             Some(pid),
             id,
             owner,
+            executable,
         )
     };
     Ok(Some(Meter {
@@ -444,6 +458,7 @@ fn session_meter(control: IAudioSessionControl) -> Result<Option<Meter>> {
         name,
         pid,
         owner,
+        executable,
         app_status: None,
         peak: None,
         latest: None,
@@ -463,7 +478,7 @@ fn process_exited(process: HANDLE) -> bool {
     unsafe { GetExitCodeProcess(process, &mut code) }.is_ok() && code != STILL_ACTIVE.0 as u32
 }
 
-fn process_info(pid: u32) -> Option<(String, Owned<HANDLE>)> {
+fn process_info(pid: u32) -> Option<(PathBuf, Owned<HANDLE>)> {
     // SAFETY: Owned keeps the query handle alive until the next scan. Windows gets
     // the exact writable buffer size in UTF-16 code units, including room for NUL.
     let process =
@@ -479,11 +494,8 @@ fn process_info(pid: u32) -> Option<(String, Owned<HANDLE>)> {
         )
         .ok()?;
     }
-    let path = String::from_utf16_lossy(&buffer[..len as usize]);
-    Some((
-        Path::new(&path).file_name()?.to_string_lossy().into_owned(),
-        process,
-    ))
+    let path = OsString::from_wide(&buffer[..len as usize]);
+    Some((path.into(), process))
 }
 
 #[cfg(test)]
@@ -617,7 +629,8 @@ mod tests {
         let profile = &mut settings.profiles[0];
         let pid = std::process::id();
         let fake = || {
-            let (name, owner) = process_info(pid).unwrap();
+            let (path, owner) = process_info(pid).unwrap();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
             let mut meter = Meter::new(name.clone(), Err(E_FAIL.into()));
             meter.id = format!("app:{}", name.to_lowercase());
             meter.owner = Some(owner);
@@ -646,11 +659,11 @@ mod tests {
     }
 
     #[test]
-    fn shows_only_the_executable_name() {
+    fn process_path_matches_its_executable() {
         let expected = std::env::current_exe().unwrap();
-        let (name, owner) = process_info(std::process::id()).unwrap();
+        let (path, owner) = process_info(std::process::id()).unwrap();
         assert!(!process_exited(*owner));
-        assert_eq!(Some(name.as_str()), expected.file_name().unwrap().to_str());
+        assert_eq!(path, expected);
     }
 
     #[test]

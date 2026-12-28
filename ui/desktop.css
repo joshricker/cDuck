@@ -1,0 +1,155 @@
+/* GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission. */
+
+body { --soft: #ffffff08; --danger: #ffb7af; --accent-fill: #ffcd4c }
+.brand img { transform-origin: 45% 85% }
+@media (prefers-reduced-motion: no-preference) {
+  .ducking .brand img { animation: duck-down .56s ease-out }
+  @keyframes duck-down {
+    0%, 100% { transform: none }
+    26% { transform: translateY(4px) rotate(13deg) }
+    64% { transform: translateY(-2px) rotate(-6deg) }
+  }
+}
+.avatar img { display: block; width: 24px; height: 24px; object-fit: contain }
+.picker button .avatar { flex: none; width: 28px; height: 28px; display: grid; place-items: center }
+.picker .avatar img { width: 21px; height: 21px }
+.avatar:has(img) { background-color: transparent }
+.target-tools { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap }
+#recoveryOpen { margin-right: -7px; min-height: 27px }
+#recoveryCount { font-size: 11px; font-weight: 650; color: var(--gold); background: #ffcb4018; padding: 1px 6px; border-radius: 5px }
+#recovery { width: min(624px, 94vw); gap: 14px; color: var(--text) }
+#recovery .panel-head { gap: 15px }
+#recovery p { line-height: 1.55 }
+#recoveryList { overflow-y: auto; min-height: 90px; max-height: 54vh; padding-right: 3px }
+.recovery-row {
+  display: grid; align-items: center; column-gap: 10px;
+  grid-template-columns: auto minmax(86px, 1fr) 60px 62px 85px; padding: 12px 5px;
+  border-bottom: 1px solid var(--edge)
+}
+.recovery-head { position: sticky; top: 0; padding-block: 9px; border-radius: 6px 6px 0 0;
+  color: var(--muted); background: var(--inset); font-weight: 600; font-size: 12px; z-index: 1 }
+.recovery-head span:first-child { grid-column: 1 / span 2; padding-left: 6px }
+.recovery-head span:not(:first-child), .recovery-row output { text-align: right }
+.recovery-row output { font-size: 14px; font-variant-numeric: tabular-nums }
+.recovery-row output + output { font-weight: 600; color: var(--aqua) }
+.recovery-row button { padding: 0 6px; margin-left: 4px }
+.recovery-row button:enabled { color: var(--gold) }
+.restore-hint { grid-column: 2 / -1; margin-top: 5px }
+#recoveryFeedback, #profileNotice { color: var(--aqua); overflow-wrap: anywhere }
+#recoveryFeedback.failed, .mic-notice { color: var(--danger) }
+#recoveryFeedback:empty, #profileNotice:empty { display: none }
+.transfers { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding-top: 14px; border-top: 1px solid var(--edge) }
+.transfers button { min-height: 36px }
+.transfers svg { color: var(--gold) }
+#profileNotice { grid-column: 1 / -1 }
+#popup:has(.transfers) { width: min(480px, 94vw) }
+#popup:has(.transfers) .picker { max-height: 38vh; overflow-y: auto }
+.profile-preview { display: grid; grid-template-columns: auto 1fr; gap: 10px 18px;
+  background: var(--inset); border: 1px solid var(--edge); border-radius: 9px; padding: 14px; font-size: 13px }
+.profile-preview span { overflow-wrap: anywhere; font-weight: 550 }
+#popup p { line-height: 1.55 }
+.setup-intro { display: flex; align-items: center; gap: 13px; padding: 14px 12px;
+  background: var(--inset); border: 1px solid var(--edge); border-radius: 10px }
+.setup-intro img { width: 51px; height: 51px }
+.setup-intro small { color: var(--gold); font-weight: 600; margin-bottom: 4px }
+.setup-intro strong { font-size: 15px }
+.setup-example { border-left: 3px solid var(--aqua); padding: 6px 12px; background: var(--soft); border-radius: 3px }
+
+/* Compact window shares trigger controls and live meters with the full view. */
+body.compact { height: 100dvh; min-height: 0 }
+.compact header { gap: 9px; padding: 0 13px; min-height: 50px; flex-wrap: nowrap }
+.compact .brand { margin: 0 }
+.compact .brand img { width: 33px; height: 33px }
+.compact .brand span, .compact #settings, .compact #diagnosticsOpen, .compact .targets,
+.compact .response, .compact main .panel-head, .compact #updateOpen, .compact #triggerUndo,
+.compact .source .icon-button, .compact #pushToTalk svg:last-child { display: none }
+.compact #profiles { min-width: 0; flex: 1; max-width: 180px; padding-inline: 8px }
+.compact #compact { margin-left: auto; color: var(--gold) }
+.compact .master { border-left: 1px solid var(--edge); padding-left: 10px }
+.compact .switch-label { font-size: 12px; gap: 7px }
+.compact main { display: flex; padding: 9px 12px 0; min-height: 0 }
+.compact .triggers { flex: 1; min-height: 0; background: transparent; border: 0; padding: 0; gap: 7px }
+.compact #pushToTalk { min-height: 28px }
+.compact .list { max-height: none; padding: 1px 2px }
+.compact .source { padding: 8px 10px }
+.compact .source .meter { margin: 10px 4px 6px; height: 5px }
+.compact .source .meter input::-webkit-slider-thumb { height: 15px }
+.compact .source .meter-caption { font-size: 11px }
+.compact .source .avatar { width: 28px; height: 28px }
+.compact footer { padding: 0 14px; min-height: 36px }
+.compact #message { max-height: 38px; font-size: 12px; padding-block: 3px }
+.compact #popup { padding: 12px; gap: 10px; overflow-y: auto }
+.compact #actions { gap: 4px }
+.compact #actions button, .compact .transfers button { font-size: 12px; padding: 0 7px; min-height: 28px }
+@media (max-width: 580px) {
+  .recovery-row { grid-template-columns: 0 minmax(65px, 1fr) 49px 49px 59px; column-gap: 4px; padding-inline: 2px }
+  .recovery-row .avatar { display: none }
+  .recovery-row .name { grid-column: 2 }
+  .recovery-head span, .recovery-row output { font-size: 11px }
+  .recovery-row button { font-size: 11px; padding-inline: 2px }
+  #recovery { padding: 13px; gap: 9px }
+  .target-tools button { font-size: 12px }
+}
+
+/* Keep high-contrast amber text separate from gold controls on pale surfaces. */
+:root:has(body.light) {
+  color-scheme: light;
+  --page: #eef1f5; --panel: #fff; --inset: #f5f7fa; --edge: #dbe0e7;
+  --control: #cbd2dc; --text: #192332; --muted: #556174;
+  --gold: #8d5500; --aqua: #00785d;
+}
+.light { --soft: #152b4607; --danger: #af382c; --accent-fill: #ffce51 }
+.light * { scrollbar-color: #b5c0cd transparent }
+.light header { background: var(--panel); border-color: var(--edge) }
+.light .panel { box-shadow: 0 1px 4px #152a4806 }
+.light .profile-button, .light #test, .light .picker button, .light input[type="text"],
+.light input[type="number"], .light select, .light button:where(:not(.text-button, .icon-button, .add, .primary, .mode button, #pushToTalk, .diag-tabs button)) {
+  border-color: #d3dbe5; background-color: #f5f7fa
+}
+.light button:not(:disabled):hover, .light #test:hover, .light #pushToTalk:hover, .light .picker button:hover {
+  color: var(--text); background-color: #e7edf5; border-color: #c5cfdc
+}
+.light #diagnosticsOpen, .light #status { color: var(--text) }
+.light button.danger, .light #error, .light #message, .light .trigger-warning,
+.light .setting:has(:disabled) small, .light #updateSummary.failed #updateVersion,
+.light .diag-pane [data-tone="warning"] td:nth-child(2), .light .diag-footer .failed[role="status"],
+.light .diag-warning { color: var(--danger) }
+.light #error, .light #message, .light button.danger:hover,
+.light .source .icon-button:last-child:is(:hover, :focus-visible) {
+  background-color: #feefeb; color: var(--danger); border-color: #f1c3ba
+}
+.light button.add, .light #updateOpen.offer, .light .picker button.on,
+.light .mouse-keys button[aria-pressed="true"] { background-color: #fff6dc; border-color: #edcc7e; color: var(--gold) }
+.light button.primary, .light .switch:checked { background: var(--accent-fill); border-color: #e4ac23; color: #2a2007 }
+.light button.primary:hover, .light button.add:hover { background: #ffe18d; color: #392700 }
+.light .switch:not(:checked) { background: #8996a8 }
+.light .switch:not(:checked)::after { background: white }
+.light .source { background: #f8fafd; border-color: #dce2eb }
+.light .source.firing, .light #pushToTalk.firing, .light .diag-summary.active { background: #fff7e2; border-color: #e4b449 }
+.light .avatar { color: #56637a; background: #e7ebf2 }
+.light .avatar[data-type="chat"] { background: #e5e9ff; color: #4855ad }
+.light .avatar[data-type="mic"] { background: #d3f3e8; color: #08725f }
+.light .avatar:has(img) { background: transparent }
+.light .meter, .light .mini { background: #dce2ea }
+.light .meter::after {
+  background: repeating-linear-gradient(to right, transparent 0 calc(100% / 44 - 2px), #fff calc(100% / 44 - 2px) calc(100% / 44))
+}
+.light .meter input::-webkit-slider-thumb { background: #ffcf50; border-color: #834d00; box-shadow: none }
+.light .firing .meter::before, .light #lamp.busy { background: #d38c00 }
+.light .mode { background: #edf1f5; border-color: var(--edge) }
+.light .mode button[aria-pressed="true"] { background: #fff; border-color: var(--edge); box-shadow: 0 1px 4px #23374a15 }
+.light .chart { border-color: var(--edge) }
+.light .chart .grid { stroke: #d3dbe5 }
+.light .chart .vertical { stroke: #ba945a }
+.light #line { stroke: #c27c00 }
+.light .slider input[type="range"] {
+  background: linear-gradient(to right,#dd9600 var(--pct),#dce1e9 var(--pct)) center/100% 4px no-repeat
+}
+.light .slider input[type="range"]::-webkit-slider-thumb { background-color: #ba7700 }
+.light dialog { border-color: var(--edge); color: var(--text); background: #fff; box-shadow: 0 20px 70px #1b32483b }
+.light dialog::backdrop { background: #18253566 }
+.light .diag-summary:not(.active, .paused) { background: #effaf6; border-color: #b0dccd }
+.light .diag-pane td { color: var(--text) }
+.light .diag-pane th { background: var(--inset) }
+.light .diag-tabs span, .light .diag-pane tbody tr:hover { background: #1723310b }
+.light .diag-tabs [aria-selected="true"] span { background: #fff0ca }

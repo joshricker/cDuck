@@ -3,8 +3,12 @@
 //! Desktop shell. The webview only renders state. Audio stays on the worker
 //! thread even while the window is hidden, resized, or waiting for user input.
 
+mod indicator;
+use indicator::Indicator;
+
 use crate::{
-    report, startup, updates,
+    config::{self, Settings},
+    profile_io, report, startup, updates,
     worker::{self, Worker},
 };
 use global_hotkey::{
@@ -18,7 +22,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tao::{
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalSize},
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
     platform::{
@@ -29,7 +33,7 @@ use tao::{
 };
 use tray_icon::{
     MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
-    menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu},
 };
 use windows::{
     Win32::{
@@ -39,7 +43,7 @@ use windows::{
     },
     core::{HSTRING, Owned, w},
 };
-use wry::{WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows};
+use wry::{WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 const ICON: &[u8; 64 * 64 * 4] = include_bytes!("../ui/duck.rgba");
 const BACKGROUND: (u8, u8, u8, u8) = (18, 20, 23, 255);
@@ -53,6 +57,8 @@ fn document() -> String {
         .replace("duck.svg", &format!("data:image/svg+xml;base64,{}", include_str!("../ui/duck.base64").trim()))
         .replace(r#"<link rel="stylesheet" href="style.css">"#, concat!("<style>", include_str!("../ui/style.css"), "</style>"))
         .replace(r#"<link rel="stylesheet" href="diagnostics.css">"#, concat!("<style>", include_str!("../ui/diagnostics.css"), "</style>"))
+        .replace(r#"<link rel="stylesheet" href="desktop.css">"#, concat!("<style>", include_str!("../ui/desktop.css"), "</style>"))
+        .replace(r#"<script src="desktop.js"></script>"#, concat!("<script>", include_str!("../ui/desktop.js"), "</script>"))
         .replace(r#"<script src="app.js"></script>"#, concat!("<script>", include_str!("../ui/app.js"), "</script>"))
         .replace(r#"<script src="diagnostics.js"></script>"#, concat!("<script>", include_str!("../ui/diagnostics.js"), "</script>"))
 }
@@ -88,6 +94,10 @@ struct Tray {
     icon: TrayIcon,
     open: MenuItem,
     toggle: MenuItem,
+    profiles: Submenu,
+    choices: Vec<CheckMenuItem>,
+    indicator: Option<Indicator>,
+    active_name: String,
     updates: MenuItem,
     quit: MenuItem,
     enabled: bool,
@@ -99,11 +109,13 @@ impl Tray {
     fn new(worker: &Worker) -> Result<Self, Box<dyn Error>> {
         let open = MenuItem::new("Open cDuck", true, None);
         let toggle = MenuItem::new("Toggle ducking", true, None);
+        let profiles = Submenu::new("Profiles", true);
         let updates = MenuItem::new("Updates…", true, None);
         let quit = MenuItem::new("Quit cDuck", true, None);
         let menu = Menu::with_items(&[
             &open,
             &toggle,
+            &profiles,
             &updates,
             &PredefinedMenuItem::separator(),
             &quit,
@@ -117,13 +129,19 @@ impl Tray {
             icon,
             open,
             toggle,
+            profiles,
+            choices: Vec::new(),
+            indicator: None,
+            active_name: String::new(),
             updates,
             quit,
             enabled: !worker.enabled,
             shortcut: None,
             shortcut_error: None,
         };
+        tray.sync_profiles(&worker.settings)?;
         tray.set_enabled(worker.enabled);
+        tray.indicate(false);
         tray.set_shortcut(worker.settings.hotkey);
         Ok(tray)
     }
@@ -131,14 +149,53 @@ impl Tray {
     fn set_enabled(&mut self, enabled: bool) {
         if enabled != self.enabled {
             self.enabled = enabled;
-            let (text, tooltip) = if enabled {
-                ("Pause ducking", "cDuck • Enabled")
+            self.toggle.set_text(if enabled {
+                "Pause ducking"
             } else {
-                ("Enable ducking", "cDuck • Paused")
-            };
-            self.toggle.set_text(text);
-            let _ = self.icon.set_tooltip(Some(tooltip));
+                "Enable ducking"
+            });
         }
+    }
+
+    fn sync_profiles(&mut self, settings: &Settings) -> Result<(), Box<dyn Error>> {
+        // Windows treats & as a mnemonic. Display the literal profile name.
+        while self.choices.len() > settings.profiles.len() {
+            self.profiles.remove(self.choices.last().unwrap())?;
+            self.choices.pop();
+        }
+        for (index, profile) in settings.profiles.iter().enumerate() {
+            let name = profile.name.replace('&', "&&");
+            let active = index == settings.active;
+            if let Some(item) = self.choices.get(index) {
+                item.set_text(name);
+                item.set_checked(active);
+            } else {
+                let item = CheckMenuItem::new(name, true, active, None);
+                self.profiles.append(&item)?;
+                self.choices.push(item);
+            }
+        }
+        if self.active_name != settings.profile().name {
+            self.active_name.clone_from(&settings.profile().name);
+            self.indicator = None;
+        }
+        Ok(())
+    }
+
+    fn indicate(&mut self, ducking: bool) {
+        let state = Indicator::state(self.enabled, ducking);
+        if self.indicator == Some(state) {
+            return;
+        }
+        if let Ok(icon) = tray_icon::Icon::from_rgba(state.pixels(), 64, 64) {
+            let _ = self.icon.set_icon(Some(icon));
+        }
+        let _ = self.icon.set_tooltip(Some(format!(
+            "cDuck • {} • {}",
+            state.description(),
+            self.active_name
+        )));
+        self.indicator = Some(state);
     }
 
     fn set_shortcut(&mut self, enabled: bool) {
@@ -168,11 +225,90 @@ struct Desktop {
     view: WebView,
     window: Window,
     ready: bool,
+    first_launch: bool,
+    pending_profile: Option<config::Profile>,
+    full_size: Option<(PhysicalSize<u32>, bool)>,
     capturing: bool,
     error: Option<String>,
 }
 
 impl Desktop {
+    fn set_compact(&mut self, compact: bool) {
+        // Remember the regular window size only for this session.
+        if compact && self.full_size.is_none() {
+            let maximized = self.window.is_maximized();
+            if maximized {
+                self.window.set_maximized(false);
+            }
+            self.full_size = Some((self.window.inner_size(), maximized));
+            self.window
+                .set_min_inner_size(Some(LogicalSize::new(350., 240.)));
+            self.window.set_inner_size(LogicalSize::new(430., 332.));
+        } else if !compact && let Some((size, maximized)) = self.full_size.take() {
+            self.window.set_maximized(false);
+            self.window
+                .set_min_inner_size(Some(LogicalSize::new(800., 600.)));
+            self.window.set_inner_size(size);
+            self.window.set_maximized(maximized);
+        }
+    }
+
+    fn sync_preferences(&mut self) {
+        let settings = &self.worker.settings;
+        if let Err(e) = self.tray.sync_profiles(settings) {
+            self.error = Some(format!("Could not update the tray profiles. {e}"));
+        }
+        let (title, content) = if settings.light_theme {
+            (Theme::Light, wry::Theme::Light)
+        } else {
+            (Theme::Dark, wry::Theme::Dark)
+        };
+        self.window.set_theme(Some(title));
+        let _ = self.view.set_theme(content);
+    }
+
+    fn switch_profile(&mut self, index: usize) {
+        if index < self.worker.settings.profiles.len() && index != self.worker.settings.active {
+            self.capture(false);
+            let mut next = self.worker.settings.clone();
+            next.active = index;
+            self.send(&json!({"type":"save","settings":next}).to_string());
+            self.settings();
+        }
+        // A native check item also toggles itself when selected a second time.
+        self.sync_preferences();
+    }
+
+    fn profile_action(&mut self, action: &str) -> Result<Value, String> {
+        let owner = HWND(self.window.hwnd() as _);
+        match action {
+            "importProfile" => {
+                self.pending_profile = None;
+                let profile = profile_io::import(owner, &self.worker.settings)?;
+                self.pending_profile = profile;
+                Ok(json!({"preview":self.pending_profile}))
+            }
+            "addProfile" => {
+                let profile = self
+                    .pending_profile
+                    .take()
+                    .ok_or("Please choose a profile file.")?;
+                let next = profile_io::add(&self.worker.settings, profile)?;
+                let name = next.profiles.last().unwrap().name.clone();
+                self.worker
+                    .send(&json!({"type":"save","settings":next}).to_string())?;
+                self.sync_preferences();
+                self.settings();
+                Ok(json!({"added":name}))
+            }
+            "exportProfile" => {
+                let saved = profile_io::export(owner, self.worker.settings.profile())?;
+                Ok(json!({"exported":saved}))
+            }
+            _ => unreachable!(),
+        }
+    }
+
     fn update_status(&self) {
         let label = self
             .updater
@@ -237,8 +373,23 @@ impl Desktop {
                 self.ready = true;
                 self.settings();
                 self.update_status();
+                if std::mem::take(&mut self.first_launch) {
+                    let _ = self.view.evaluate_script("window.cduckSetup()");
+                }
             }
-            Some("diagnostics" | "clearDiagnostics") => self.send(message),
+            Some("diagnostics" | "clearDiagnostics" | "recovery" | "restoreVolume") => {
+                self.send(message)
+            }
+            Some("compact") => self.set_compact(command["active"] == true),
+            Some("cancelImport") => self.pending_profile = None,
+            Some(action @ ("importProfile" | "exportProfile" | "addProfile")) => {
+                let result = self
+                    .profile_action(action)
+                    .unwrap_or_else(|error| json!({"error":error}));
+                let _ = self
+                    .view
+                    .evaluate_script(&format!("window.cduckProfileResult({result})"));
+            }
             Some("exportDiagnostics") => {
                 let result = report::save(HWND(self.window.hwnd() as _), &self.worker.frame());
                 let _ = self.view.evaluate_script(&format!(
@@ -302,6 +453,7 @@ impl Desktop {
                 } else {
                     self.send(message);
                 }
+                self.sync_preferences();
                 self.tray.set_shortcut(self.worker.settings.hotkey);
             }
             Some("capture") => self.capture(command["active"] == true),
@@ -349,6 +501,9 @@ impl Desktop {
             } else if event.id() == self.tray.updates.id() {
                 self.show();
                 let _ = self.view.evaluate_script("window.cduckShowUpdates()");
+            } else if let Some(index) = self.tray.choices.iter().position(|p| p.id() == event.id())
+            {
+                self.switch_profile(index);
             } else if event.id() == self.tray.quit.id() {
                 return false;
             }
@@ -358,8 +513,12 @@ impl Desktop {
                 self.toggle();
             }
         }
+        self.tray.indicate(self.worker.ducking());
         if self.ready && self.window.is_visible() && !self.window.is_minimized() {
             let mut frame = self.worker.frame();
+            if let Some(icons) = self.worker.icons.updates() {
+                frame["icons"] = icons;
+            }
             for error in [&self.error, &self.tray.shortcut_error]
                 .into_iter()
                 .flatten()
@@ -384,6 +543,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .with_theme(Some(Theme::Dark))
         .build();
     let proxy = events.create_proxy();
+    let first_launch = !config::state_dir()?.join("settings.json").try_exists()?;
     let worker = worker::start()?;
     let tray = Tray::new(&worker)?;
     let window = WindowBuilder::new()
@@ -424,9 +584,13 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         view,
         window,
         ready: false,
+        first_launch,
+        pending_profile: None,
+        full_size: None,
         capturing: false,
         error: None,
     };
+    app.sync_preferences();
     if !app.worker.settings.start_minimized {
         app.show();
     }
@@ -493,6 +657,8 @@ mod tests {
         assert!(
             !html.contains("src=\"diagnostics.js\"") && !html.contains("href=\"diagnostics.css\"")
         );
+        assert!(!html.contains("src=\"desktop.js\"") && !html.contains("href=\"desktop.css\""));
+        assert!(html.contains("window.cduckProfileResult") && html.contains("window.cduckSetup"));
         assert!(html.len() < 2 * 1024 * 1024);
     }
 }

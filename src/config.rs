@@ -9,6 +9,8 @@ use std::{
 };
 
 pub const DEFAULT_INPUT: &str = "input:default";
+pub const MAX_PROFILES: usize = 32;
+pub const MAX_PROFILE_NAME: usize = 48;
 const DISCORD: &str = "app:discord.exe";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -20,6 +22,8 @@ pub struct Settings {
     pub minimize_to_tray: bool,
     pub start_minimized: bool,
     pub hotkey: bool,
+    #[serde(default)]
+    pub light_theme: bool,
     #[serde(default)]
     pub updates: UpdateMode,
 }
@@ -119,6 +123,7 @@ impl Default for Settings {
             minimize_to_tray: false,
             start_minimized: false,
             hotkey: true,
+            light_theme: false,
             updates: UpdateMode::default(),
             profiles: vec![Profile {
                 name: "Default".into(),
@@ -166,49 +171,53 @@ fn validate_sources<'a>(ids: impl Iterator<Item = &'a str>, allow_input: bool) -
     Ok(())
 }
 
+impl Profile {
+    pub fn validate(&self) -> io::Result<()> {
+        if let Some(binding) = self.push_to_talk {
+            binding.validate().map_err(invalid)?;
+        }
+        if !valid_text(&self.name) || self.name.chars().count() > MAX_PROFILE_NAME {
+            return Err(invalid("Profile names must contain 1 to 48 characters."));
+        }
+        if self.reduction > 100
+            || self.attack_ms > 2000
+            || self.hold_ms > 5000
+            || self.release_ms > 5000
+            || self.confirm_ms > 5000
+        {
+            return Err(invalid("Reduction or timing is out of range."));
+        }
+        validate_sources(self.triggers.iter().map(|t| t.id.as_str()), true)?;
+        validate_sources(self.targets.iter().map(|t| t.id.as_str()), false)?;
+        validate_sources(self.exclusions.iter().map(|s| s.id.as_str()), false)?;
+        for t in &self.triggers {
+            if !(-80..=0).contains(&t.threshold_db)
+                || !(-20..=20).contains(&t.gain_db)
+                || t.smoothing_ms > 500
+                || t.reduction.is_some_and(|r| r > 100)
+            {
+                return Err(invalid("Trigger sensitivity or reduction is out of range."));
+            }
+        }
+        for t in &self.targets {
+            if t.min > t.max || t.max > 100 || !(-80..=0).contains(&t.threshold_db) {
+                return Err(invalid("Target limits or threshold are out of range."));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Settings {
     pub fn profile(&self) -> &Profile {
         &self.profiles[self.active]
     }
 
     pub fn validate(&self) -> io::Result<()> {
-        if self.profiles.len() > 32 || self.active >= self.profiles.len() {
+        if self.profiles.len() > MAX_PROFILES || self.active >= self.profiles.len() {
             return Err(invalid("Select a valid profile (up to 32 profiles)."));
         }
-        for p in &self.profiles {
-            if let Some(binding) = p.push_to_talk {
-                binding.validate().map_err(invalid)?;
-            }
-            if !valid_text(&p.name) || p.name.chars().count() > 48 {
-                return Err(invalid("Profile names must contain 1 to 48 characters."));
-            }
-            if p.reduction > 100
-                || p.attack_ms > 2000
-                || p.hold_ms > 5000
-                || p.release_ms > 5000
-                || p.confirm_ms > 5000
-            {
-                return Err(invalid("Reduction or timing is out of range."));
-            }
-            validate_sources(p.triggers.iter().map(|t| t.id.as_str()), true)?;
-            validate_sources(p.targets.iter().map(|t| t.id.as_str()), false)?;
-            validate_sources(p.exclusions.iter().map(|s| s.id.as_str()), false)?;
-            for t in &p.triggers {
-                if !(-80..=0).contains(&t.threshold_db)
-                    || !(-20..=20).contains(&t.gain_db)
-                    || t.smoothing_ms > 500
-                    || t.reduction.is_some_and(|r| r > 100)
-                {
-                    return Err(invalid("Trigger sensitivity or reduction is out of range."));
-                }
-            }
-            for t in &p.targets {
-                if t.min > t.max || t.max > 100 || !(-80..=0).contains(&t.threshold_db) {
-                    return Err(invalid("Target limits or threshold are out of range."));
-                }
-            }
-        }
-        Ok(())
+        self.profiles.iter().try_for_each(Profile::validate)
     }
 
     pub fn load(dir: &Path) -> io::Result<Self> {
@@ -245,6 +254,18 @@ pub fn state_dir() -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn older_settings_keep_dark_mode_and_light_mode_round_trips() {
+        let mut saved = serde_json::to_value(Settings::default()).unwrap();
+        saved.as_object_mut().unwrap().remove("lightTheme");
+        let mut settings: Settings = serde_json::from_value(saved).unwrap();
+        assert!(!settings.light_theme);
+        settings.light_theme = true;
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["lightTheme"], true);
+        assert_eq!(serde_json::from_value::<Settings>(saved).unwrap(), settings);
+    }
 
     #[test]
     fn new_profiles_isolate_discord_and_preserve_a_saved_opt_out() {

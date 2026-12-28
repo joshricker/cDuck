@@ -32,6 +32,8 @@ enum Command {
     Test,
     Diagnostics { active: bool },
     ClearDiagnostics,
+    Recovery { active: bool },
+    RestoreVolume { token: String },
 }
 
 type Snapshot = Arc<Mutex<Value>>;
@@ -39,6 +41,7 @@ type Snapshot = Arc<Mutex<Value>>;
 pub struct Worker {
     pub settings: Settings,
     pub enabled: bool,
+    pub icons: crate::app_icons::Icons,
     dir: PathBuf,
     frame: Snapshot,
     sender: Option<mpsc::Sender<Command>>,
@@ -67,6 +70,11 @@ impl Worker {
             self.enabled = enabled;
         }
         Ok(())
+    }
+
+    pub fn ducking(&self) -> bool {
+        let data = self.frame.lock().unwrap();
+        data["testing"] == true || data["ducking"] == true
     }
 
     pub fn frame(&self) -> Value {
@@ -100,9 +108,10 @@ fn start_in(dir: PathBuf, down: impl Fn(u8) -> bool + Send + 'static) -> io::Res
         )
     })?;
     let playback = Playback::default();
+    let (requests, icons) = crate::app_icons::start();
     let enabled = playback.enabled;
     let frame = Arc::new(Mutex::new(
-        json!({"enabled":enabled, "sources":[], "firing":[]}),
+        json!({"enabled":enabled, "sources":[], "firing":[], "recoveryCount":0}),
     ));
     let (sender, receiver) = mpsc::channel();
     let (ready, initial) = mpsc::sync_channel(1);
@@ -114,7 +123,9 @@ fn start_in(dir: PathBuf, down: impl Fn(u8) -> bool + Send + 'static) -> io::Res
         .spawn(move || match open_controller(&path) {
             Ok(controller) => {
                 if ready.send(Ok(())).is_ok() {
-                    listen(controller, config, playback, receiver, snapshot, down);
+                    listen(
+                        controller, config, playback, receiver, snapshot, down, requests,
+                    );
                 }
             }
             Err(e) => {
@@ -123,6 +134,7 @@ fn start_in(dir: PathBuf, down: impl Fn(u8) -> bool + Send + 'static) -> io::Res
         })?;
     let worker = Worker {
         settings,
+        icons,
         dir,
         enabled,
         frame,
@@ -144,6 +156,9 @@ struct Playback {
     test_until: Option<Instant>,
     reduction: f32,
     diagnostics: diagnostics::Diagnostics,
+    recovery: bool,
+    restore_token: Option<u64>,
+    restore_result: Option<Value>,
 }
 
 impl Default for Playback {
@@ -155,6 +170,9 @@ impl Default for Playback {
             test_until: None,
             reduction: 0.0,
             diagnostics: diagnostics::Diagnostics::default(),
+            recovery: false,
+            restore_token: None,
+            restore_result: None,
         }
     }
 }
@@ -182,6 +200,17 @@ impl Playback {
             }
             Command::ClearDiagnostics => {
                 self.diagnostics.clear();
+                false
+            }
+            Command::Recovery { active } => {
+                self.recovery = active;
+                self.restore_result = None;
+                false
+            }
+            Command::RestoreVolume { token } => {
+                if self.recovery {
+                    self.restore_token = Some(token.parse().unwrap_or(0));
+                }
                 false
             }
             Command::Enable { enabled } => {
@@ -220,6 +249,7 @@ fn listen(
     receiver: mpsc::Receiver<Command>,
     frame: Snapshot,
     down: impl Fn(u8) -> bool,
+    requests: crate::app_icons::Requests,
 ) {
     let mut monitor = Monitor::default();
     let mut detector = Detector::default();
@@ -235,6 +265,7 @@ fn listen(
             } else if monitor.warnings.is_empty() {
                 state.diagnostics.devices(&monitor);
             }
+            requests.scan(&monitor);
             scan = Instant::now() + Duration::from_secs(1);
         }
         let profile = settings.profile();
@@ -279,7 +310,16 @@ fn listen(
                 "pushToTalkHeld":held,
                 "reduction":state.reduction * 100.0, "error":warnings.join(" "),
                 "sources":sources, "firing":detector.firing,
+                "recoveryCount":control.recovery_count(),
             });
+            if state.recovery {
+                let entries = control.recovery(&monitor);
+                data["recovery"] = json!({
+                    "unavailable": entries.is_none(),
+                    "entries": entries.unwrap_or_default(),
+                    "result": state.restore_result,
+                });
+            }
             if state.diagnostics.visible {
                 data["diagnostics"] = state.diagnostics.snapshot(
                     profile,
@@ -305,6 +345,13 @@ fn listen(
                 if state.command(command, &mut settings, publish) {
                     control.reset(&monitor);
                     state.reduction = 0.0;
+                }
+                if let Some(token) = state.restore_token.take() {
+                    let result = control.restore_volume(token, &monitor);
+                    state.restore_result = Some(json!({
+                        "token": token.to_string(), "ok": result.is_ok(),
+                        "message": result.err().unwrap_or("Original volume restored."),
+                    }));
                 }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -504,5 +551,70 @@ mod tests {
         assert!(state.command(command, &mut settings, now));
         assert!(!state.testing(now));
         assert_eq!(settings.active, 1);
+    }
+
+    #[test]
+    #[ignore = "requires the Windows cDuck controller to be free"]
+    fn worker_recovery_window_checks_only_a_fake_offline_record() {
+        use crate::config::Mode;
+        use std::{fs, time::SystemTime};
+
+        fn wait(worker: &Worker, ready: impl Fn(&Value) -> bool) -> Value {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                let frame = worker.frame();
+                if ready(&frame) {
+                    return frame;
+                }
+                assert!(Instant::now() < deadline, "Timed out waiting for recovery");
+                thread::sleep(Duration::from_millis(10));
+            }
+        }
+
+        // No microphone, keyboard polling, or real Windows mixer targets.
+        let guid = windows::core::GUID::new().unwrap();
+        let dir = std::env::temp_dir().join(format!("cduck-recovery-{guid:?}"));
+        let mut settings = Settings::default();
+        settings.profiles[0].triggers.clear();
+        settings.profiles[0].targets.clear();
+        settings.profiles[0].mode = Mode::Selected;
+        settings.save(&dir).unwrap();
+        let path = dir.join("volumes.json");
+        let timestamp = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let record = json!({"private-session-id": {
+            "group": "", "baseline": 0.65, "last": 0.13, "timestamp": timestamp, "name": "Game.exe"
+        }});
+        fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+        let mut worker = start_in(dir.clone(), |_| false).unwrap();
+        let hidden = wait(&worker, |frame| frame["recoveryCount"] == 1);
+        assert!(hidden.get("recovery").is_none());
+        assert!(!worker.ducking());
+        worker.send(r#"{"type":"recovery","active":true}"#).unwrap();
+        let open = wait(&worker, |frame| frame["recovery"].is_object());
+        let row = &open["recovery"]["entries"][0];
+        assert_eq!(row["name"], "Game.exe");
+        assert_eq!(row["status"], "offline");
+        assert!(row["current"].is_null());
+        assert!(!row.to_string().contains("private-session-id"));
+        worker
+            .send(&json!({"type":"restoreVolume","token":row["token"]}).to_string())
+            .unwrap();
+        let refused = wait(&worker, |frame| frame["recovery"]["result"]["ok"] == false);
+        assert_eq!(refused["recovery"]["result"]["token"], row["token"]);
+        assert_eq!(refused["recoveryCount"], 1);
+        worker
+            .send(r#"{"type":"recovery","active":false}"#)
+            .unwrap();
+        wait(&worker, |frame| frame.get("recovery").is_none());
+        worker.send(r#"{"type":"test"}"#).unwrap();
+        wait(&worker, |frame| frame["testing"] == true);
+        assert!(worker.ducking());
+        drop(worker);
+        fs::remove_file(path).unwrap();
+        fs::remove_file(dir.join("settings.json")).unwrap();
+        fs::remove_dir(dir).unwrap();
     }
 }

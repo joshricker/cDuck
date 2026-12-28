@@ -7,6 +7,8 @@
 #[cfg(windows)]
 mod app_audio;
 #[cfg(windows)]
+mod app_icons;
+#[cfg(windows)]
 mod audio;
 #[cfg(windows)]
 mod capture;
@@ -24,6 +26,8 @@ mod mic;
 mod mixer;
 #[cfg(windows)]
 mod pcm;
+#[cfg(windows)]
+mod profile_io;
 #[cfg(windows)]
 mod push_to_talk;
 #[cfg(windows)]

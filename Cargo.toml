@@ -1,6 +1,6 @@
 [package]
 name = "cduck"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 description = "Automatic audio ducking for Windows voice chat"
 # Additional permission under GPL section 7 in WEBVIEW2-EXCEPTION.txt.
@@ -10,6 +10,7 @@ include = [
     "Cargo.lock", "build.rs", "src/**/*.rs",
     "ui/app.js", "ui/index.html", "ui/style.css",
     "ui/diagnostics.js", "ui/diagnostics.css",
+    "ui/desktop.js", "ui/desktop.css",
     "ui/duck.svg", "ui/duck.base64", "ui/duck.ico", "ui/duck.rgba",
     "tools/build-icon.rs", "tools/notices.ps1", "tools/package.ps1", "tools/source.ps1",
     "tools/webview2-rs-LICENSE",
@@ -18,7 +19,7 @@ include = [
     "CHANGELOG.md", "docs/GUIDE.md",
     "docs/images/header.svg", "docs/images/windows.svg", "docs/images/version.svg", "docs/images/license.svg",
     "docs/images/cduck.png", "docs/images/isolation.png", "docs/images/mic.png", "docs/images/push.png",
-    "docs/images/diagnostics.png",
+    "docs/images/diagnostics.png", "docs/images/compact.png", "docs/images/recovery.png",
 ]
 publish = false
 
@@ -27,6 +28,8 @@ name = "cDuck"
 path = "src/main.rs"
 
 [target.'cfg(windows)'.dependencies]
+base64 = "0.23.1"
+png = "0.18.1"
 tao = { version = "0.38.0", default-features = false, features = ["rwh_06"] }
 wry = { version = "0.58.2", default-features = false }
 tray-icon = { version = "0.29", default-features = false }
@@ -39,6 +42,7 @@ unicode-width = "0.2"
 windows-core = "0.101"
 windows = { version = "0.101", features = [
     "Win32_Devices_FunctionDiscovery",
+    "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
     "Win32_Networking_WinHttp",

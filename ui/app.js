@@ -130,7 +130,9 @@ function nameBlock(source) {
 function avatar(source) {
   const box = element('span', 'avatar');
   box.dataset.type = sourceIcon(source);
+  if (source.id.startsWith('app:')) box.dataset.app = source.id;
   box.append(icon(box.dataset.type));
+  window.cduckPanel?.setIcon(box);
   return box;
 }
 
@@ -340,6 +342,7 @@ function updateFrame() {
   $('test').disabled = !!frame.testing;
   $('test').querySelector('span').textContent = frame.testing ? 'Previewing…' : 'Preview for 2s';
   const busy = frame.testing || frame.ducking;
+  document.body.classList.toggle('ducking', !!busy);
   $('lamp').className = busy ? 'busy' : frame.enabled ? 'on' : '';
   $('status').textContent = frame.testing ? 'Previewing' : frame.ducking ? 'Ducking'
     : frame.enabled ? 'Listening' : 'Ducking off';
@@ -376,6 +379,7 @@ function drawCurve() {
 
 function render() {
   const p = profile();
+  document.body.classList.toggle('light', !!settings.lightTheme);
   $('profileName').textContent = p.name;
   $('talkKey').textContent = p.pushToTalk ? shortcutName(p.pushToTalk) : 'Set key';
   $('pushToTalk').classList.toggle('bound', !!p.pushToTalk);
@@ -681,7 +685,7 @@ function chooseSource(role) {
     const reason = conflict(item.id);
     b.disabled = !!reason;
     b.title = label;
-    b.append(icon(sourceIcon(item)), element('span', '', label),
+    b.append(avatar(item), element('span', '', label),
       element('small', '', reason || (!item.count ? 'Offline' : '')));
     group.append(b);
   }
@@ -720,7 +724,7 @@ function exclusions() {
       exclusions();
     });
     b.title = 'Remove ' + item.name + ' from exclusions';
-    b.append(icon(sourceIcon(item)), element('span', '', item.name), element('small', '', 'Remove'), icon('minus'));
+    b.append(avatar(item), element('span', '', item.name), element('small', '', 'Remove'), icon('minus'));
     group.append(b);
   }
   if (!p.exclusions.length) group.append(help('No exclusions yet.'));
@@ -774,6 +778,7 @@ function preferences({enabled, moved, temporary, error}) {
     option('closeToTray', 'Close to system tray', 'Keep cDuck running when the window closes.'),
     option('minimizeToTray', 'Minimize to system tray'),
     option('hotkey', 'Toggle ducking shortcut', 'Ctrl + Shift + D turns ducking on or off. Set a push-to-talk key under Triggers.'),
+    option('lightTheme', 'Light theme', 'Use lighter panels and controls in every profile.'),
     updates,
     help('© 2026 Codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
       + 'There is no warranty. See LICENSE and WEBVIEW2-EXCEPTION.txt for the terms.')
@@ -840,7 +845,7 @@ function profiles() {
     ]);
   }, 'danger');
   del.disabled = settings.profiles.length < 2;
-  dialog('Profiles', [help('Select a profile to use it. Changes save automatically to the active profile.'), group],
+  dialog('Profiles', [group, window.cduckPanel.transfers()],
     [del, button('Rename', () => editProfile('Rename')), duplicate, create]);
 }
 
@@ -878,7 +883,7 @@ function showUpdate({state, current, version, error}) {
 }
 
 function openUpdates() {
-  if (!settings || $('updates').open || $('popup').open || $('diagnostics').open) return;
+  if (!settings || $('updates').open || $('popup').open || $('diagnostics').open || $('recovery').open) return;
   const mode = {
     manual: 'Automatic checks are off.',
     check: 'Automatic checks are on.',
@@ -921,10 +926,10 @@ window.cduckSettings = value => {
 };
 window.cduckFrame = value => {
   frame = value;
+  window.cduckPanel?.update(value);
   sources = new Map(frame.sources.filter(item => item.id).map(item => [item.id, item]));
   updateFrame();
   if ($('diagnostics').open) window.cduckDiagnostics.update(frame);
 };
 document.body.inert = true;
-if (window.ipc) send('ready');
-else $('status').textContent = 'Open cDuck.exe to connect to Windows audio';
+if (!window.ipc) $('status').textContent = 'Open cDuck.exe to connect to Windows audio';
