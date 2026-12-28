@@ -799,22 +799,34 @@ function shortcutSettings(draft, commit) {
     commit.disabled = listening;
   });
   picker.row.append(reset);
+  const style = element('label', 'field sound-style', 'Sound style');
+  const sounds = element('select');
+  sounds.setAttribute('aria-label', 'Sound style');
+  for (const name of ['Glass', 'Spark', 'Switch', 'Drop', 'Original']) {
+    const option = element('option', '', name === 'Glass' ? 'Glass (default)' : name);
+    option.value = name.toLowerCase();
+    sounds.append(option);
+  }
+  sounds.value = draft.soundStyle;
+  sounds.onchange = () => { draft.soundStyle = sounds.value; };
+  style.append(sounds);
+  const preview = enabled => send('previewCue', {style: draft.soundStyle, enabled});
   const previews = element('div', 'cue-preview');
   previews.append(
-    button('On · rising', () => send('previewCue', {enabled: true}), '', 'play'),
-    button('Off · double', () => send('previewCue', {enabled: false}), '', 'play')
+    button('On · rising', () => preview(true), '', 'play'),
+    button('Off · double', () => preview(false), '', 'play')
   );
   controls.append(picker.row,
     element('small', '', 'Use Ctrl or Alt with a key, or a function key. Esc cancels.'),
     setting('Shortcut sounds', draft.toggleSounds, on => { draft.toggleSounds = on; },
       'Play a sound when you use the shortcut.'),
-    previews);
+    style, previews);
   return section;
 }
 
 function preferences({enabled, moved, temporary, error}) {
   if ($('popup').open) return;
-  const draft = {hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, ...settings};
+  const draft = {hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, soundStyle: 'glass', ...settings};
   let startup = enabled;
   let note = moved ? 'Another copy starts at sign-in. Save to use this copy instead.'
     : 'Open cDuck when you sign in to this Windows account.';

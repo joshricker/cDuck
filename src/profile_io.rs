@@ -233,7 +233,7 @@ pub fn add(settings: &Settings, mut profile: Profile) -> Result<Settings, String
 mod tests {
     use super::*;
     use crate::{
-        config::{Mode, Source, Target, UpdateMode},
+        config::{Mode, SoundStyle, Source, Target, UpdateMode},
         push_to_talk::Binding,
     };
     use serde_json::{Value, json};
@@ -282,6 +282,8 @@ mod tests {
         let current = Settings {
             light_theme: true,
             updates: UpdateMode::Manual,
+            sound_style: SoundStyle::Original,
+            toggle_sounds: false,
             ..Settings::default()
         };
         let mut incoming = current.profile().clone();

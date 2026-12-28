@@ -94,7 +94,7 @@ Run cDuck in the Windows session that owns the audio devices.
 | `src/main.rs` | Handles command-line options and schedules meter updates. |
 | `src/desktop.rs` | Hosts the embedded window, tray icon and keyboard shortcut. |
 | `src/shortcut.rs` | Validates the toggle key and registers the Windows shortcut. |
-| `src/desktop/cue.rs` | Generates and plays the two local shortcut sounds. |
+| `src/desktop/cue.rs` | Generates and plays the selected shortcut sounds locally. |
 | `src/desktop/indicator.rs` | Renders the listening, paused and ducking tray states. |
 | `src/app_icons.rs` | Extracts and caches local app icons off the audio thread. |
 | `src/profile_io.rs` | Handles profile JSON validation and native file dialogs. |
@@ -136,11 +136,13 @@ process that reconnects and restarts. The isolation tests use only the
 silent test executable and require process loopback support. Check actual
 speech, game playback, the key binding and microphone in a Discord call.
 
-With a playback device connected, preview both **Shortcut sounds** in
-Settings. Change the shortcut, save and send cDuck to the tray. Verify one
-rising chirp on enable and two falling chirps on pause, even when holding
+With a playback device connected, preview both cues for each **Sound style**
+in Settings. Save a style, preview another, then cancel. Send cDuck to the
+tray and check that the shortcut plays the saved pair. Listen for one
+rising sound on enable and two falling sounds on pause, even when holding
 the key. Disable the sounds and restart to check that the key still works
-silently. Check that the tray switch and push to talk remain silent too.
+silently and that the style is remembered. Check that the tray switch and
+push to talk remain silent too.
 
 ### Updates
 

@@ -248,6 +248,7 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .shortcut-controls .key-binding { gap: 6px }
 .shortcut-controls output { flex: 1; min-width: 0 }
 .shortcut-controls .setting { border-top: 1px solid var(--edge); padding-top: 10px }
+.sound-style select { width: max(48%, 145px); max-width: 65% }
 .cue-preview { display: flex; gap: 8px }
 .cue-preview button { flex: 1; padding: 0 6px }
 .cue-preview svg { width: 13px; height: 13px; fill: currentColor; color: var(--gold) }

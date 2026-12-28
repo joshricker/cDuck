@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/joshricker/cDuck/releases/latest"><img src="docs/images/windows.svg" alt="Download for Windows x64"></a>
-  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.9.1"></a>
+  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.9.2"></a>
   <a href="LICENSE"><img src="docs/images/license.svg" alt="GNU GPL v3 only"></a>
 </p>
 
@@ -46,7 +46,8 @@ v0.7.x, [update manually](docs/GUIDE.md#updating-from-an-earlier-version).
 
 The default pause and resume shortcut is <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd>.
 Starting in v0.9.1, [change the shortcut and preview both sounds](docs/GUIDE.md#ducking-shortcut-and-sounds)
-in **Settings**. One rising chirp means on. Two lower chirps mean off.
+in **Settings**. One rising sound means on. Two lower sounds mean off.
+In v0.9.2, choose from five sound styles. **Glass** is the default.
 Closing the window sends cDuck to the tray by default. Choose **Quit cDuck** to exit.
 
 [Build from source](DEVELOPMENT.md) · [Start with Windows](docs/GUIDE.md#start-with-windows) · [Privacy](docs/GUIDE.md#privacy-and-local-data)

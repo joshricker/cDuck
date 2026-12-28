@@ -172,10 +172,18 @@ it for push to talk, choose a different one. Your previous setting stays
 in place. When importing a profile with a conflicting push-to-talk key,
 change or disable the ducking shortcut first.
 
-**Shortcut sounds** starts on. Use the two play buttons to preview the cues.
+**Shortcut sounds** starts on. In v0.9.2, open **Settings → Toggle ducking
+shortcut → Sound style** to choose a pair. **Glass** is the default, with a
+clear ping and a short ringing tail. Try **Spark** for brighter chirps,
+**Switch** for crisp clicks, **Drop** for rounded pops or **Original** for
+the v0.9.1 sounds.
 
-- **On** plays one rising chirp. Your triggers can lower other apps again.
-- **Off** plays two lower, falling chirps. Ducking is paused.
+Use the play buttons to hear both cues without changing your mix, even
+when shortcut sounds are muted. Click **Save** to use that style across
+all profiles. **Cancel** keeps the previous style.
+
+- **On** plays one rising sound. Your triggers can lower other apps again.
+- **Off** plays two lower, falling sounds. Ducking is paused.
 
 Voice activity, push to talk and clicking the window or tray switch stay
 silent. To keep the keyboard shortcut without the sounds, switch off

@@ -478,7 +478,11 @@ impl Desktop {
             }
             Some("previewCue") => {
                 if let Some(enabled) = command["enabled"].as_bool() {
-                    let error = json!(cue::play(enabled).err());
+                    // Preview the unsaved choice without changing the active hotkey.
+                    let result = serde_json::from_value(command["style"].take())
+                        .map_err(|_| "Choose a sound style to preview.")
+                        .and_then(|style| cue::play(style, enabled));
+                    let error = json!(result.err());
                     let _ = self
                         .view
                         .evaluate_script(&format!("window.cduckCueResult({error})"));
@@ -549,7 +553,8 @@ impl Desktop {
                 // duck, a UI switch, a tray click or push-to-talk activity.
                 if self.worker.enabled != previous
                     && self.worker.settings.toggle_sounds
-                    && let Err(error) = cue::play(self.worker.enabled)
+                    && let Err(error) =
+                        cue::play(self.worker.settings.sound_style, self.worker.enabled)
                 {
                     self.error = Some(error.into());
                 }

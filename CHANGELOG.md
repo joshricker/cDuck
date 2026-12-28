@@ -1,5 +1,13 @@
 # cDuck changelog
 
+## 0.9.2 (unreleased)
+
+- Choose **Glass**, **Spark**, **Switch**, **Drop** or **Original** in
+  **Settings → Toggle ducking shortcut → Sound style**. Use the on and off
+  buttons to preview a pair before saving it for all profiles.
+- **Glass** is the new default. Upgrading keeps your shortcut and leaves
+  shortcut sounds off if you previously muted them.
+
 ## 0.9.1 (unreleased)
 
 - Change the global ducking shortcut in **Settings**. The default stays

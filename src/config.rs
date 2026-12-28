@@ -27,6 +27,8 @@ pub struct Settings {
     #[serde(default = "default_toggle_sounds")]
     pub toggle_sounds: bool,
     #[serde(default)]
+    pub sound_style: SoundStyle,
+    #[serde(default)]
     pub light_theme: bool,
     #[serde(default)]
     pub updates: UpdateMode,
@@ -34,6 +36,17 @@ pub struct Settings {
 
 fn default_toggle_sounds() -> bool {
     true
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SoundStyle {
+    #[default]
+    Glass,
+    Spark,
+    Switch,
+    Drop,
+    Original,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +146,7 @@ impl Default for Settings {
             hotkey: true,
             toggle_key: shortcut::default_key(),
             toggle_sounds: default_toggle_sounds(),
+            sound_style: SoundStyle::default(),
             light_theme: false,
             updates: UpdateMode::default(),
             profiles: vec![Profile {
@@ -380,13 +394,35 @@ mod tests {
         let mut legacy = serde_json::to_value(Settings::default()).unwrap();
         legacy.as_object_mut().unwrap().remove("toggleKey");
         legacy.as_object_mut().unwrap().remove("toggleSounds");
+        legacy.as_object_mut().unwrap().remove("soundStyle");
         for enabled in [true, false] {
             legacy["hotkey"] = enabled.into();
             let settings: Settings = serde_json::from_value(legacy.clone()).unwrap();
             assert_eq!(settings.hotkey, enabled);
             assert_eq!(settings.toggle_key, shortcut::default_key());
             assert!(settings.toggle_sounds);
+            assert_eq!(settings.sound_style, SoundStyle::Glass);
             settings.validate().unwrap();
+        }
+    }
+
+    #[test]
+    fn sound_style_defaults_to_glass_and_upgrades_preserve_mute_and_key() {
+        let defaults = Settings::default();
+        assert_eq!(defaults.sound_style, SoundStyle::Glass);
+        let mut legacy = serde_json::to_value(&defaults).unwrap();
+        legacy.as_object_mut().unwrap().remove("soundStyle");
+        legacy["toggleSounds"] = false.into();
+        legacy["toggleKey"]["key"] = b'K'.into();
+        let upgraded: Settings = serde_json::from_value(legacy).unwrap();
+        assert_eq!(upgraded.sound_style, SoundStyle::Glass);
+        assert!(!upgraded.toggle_sounds);
+        assert_eq!(upgraded.toggle_key.key, b'K');
+        for style in ["glass", "spark", "switch", "drop", "original"] {
+            let mut updated = serde_json::to_value(&upgraded).unwrap();
+            updated["soundStyle"] = style.into();
+            let saved: Settings = serde_json::from_value(updated.clone()).unwrap();
+            assert_eq!(serde_json::to_value(saved).unwrap(), updated);
         }
     }
 
@@ -430,6 +466,7 @@ mod tests {
         settings.profiles[1].reduction = 60;
         settings.toggle_key.key = b'M';
         settings.toggle_sounds = false;
+        settings.sound_style = SoundStyle::Switch;
         settings.save(&path).unwrap();
         let loaded = Settings::load(&path).unwrap();
         assert_eq!(loaded, settings);
