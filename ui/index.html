@@ -12,6 +12,7 @@
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8 12 3Z M2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5 11-11"/></symbol>
@@ -47,7 +48,11 @@
         <h2><svg><use href="#i-wave"/></svg>Triggers</h2>
         <button id="triggerAdd" class="add"><svg><use href="#i-plus"/></svg>Add trigger</button>
       </div>
-      <p class="explain">Lower audio when any source crosses its threshold.</p>
+      <button id="pushToTalk" aria-haspopup="dialog" title="Set a key to hold while talking">
+        <svg><use href="#i-keyboard"/></svg>Push to talk
+        <span id="talkHeld" hidden>Held</span>
+        <span id="talkKey">Set key</span><svg><use href="#i-pen"/></svg>
+      </button>
       <div class="list" id="triggerList"></div>
     </section>
 

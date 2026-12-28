@@ -147,6 +147,7 @@ struct Desktop {
     view: WebView,
     window: Window,
     ready: bool,
+    capturing: bool,
     error: Option<String>,
 }
 
@@ -180,6 +181,18 @@ impl Desktop {
         self.tray.set_enabled(self.worker.enabled);
     }
 
+    fn capture(&mut self, active: bool) {
+        if active == self.capturing {
+            return;
+        }
+        self.capturing = active;
+        // Let the picker see Ctrl+Shift+D so it can explain the conflict
+        // without also switching the user's mixer on or off.
+        self.tray
+            .set_shortcut(self.worker.settings.hotkey && !active);
+        self.send(&json!({"type":"capture", "active":active}).to_string());
+    }
+
     fn message(&mut self, message: &str) -> bool {
         let Ok(command) = serde_json::from_str::<Value>(message) else {
             return true;
@@ -190,9 +203,11 @@ impl Desktop {
                 self.settings();
             }
             Some("save") => {
+                self.capture(false);
                 self.send(message);
                 self.tray.set_shortcut(self.worker.settings.hotkey);
             }
+            Some("capture") => self.capture(command["active"] == true),
             Some("enable" | "test") => self.send(message),
             Some("tray") => self.window.set_visible(false),
             Some("quit") => return false,
@@ -202,6 +217,9 @@ impl Desktop {
     }
 
     fn tick(&mut self, activation: &Activation) -> bool {
+        if self.capturing && (!self.window.is_visible() || self.window.is_minimized()) {
+            self.capture(false);
+        }
         if self.worker.settings.minimize_to_tray
             && self.window.is_minimized()
             && self.window.is_visible()
@@ -301,6 +319,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         view,
         window,
         ready: false,
+        capturing: false,
         error: None,
     };
     if !app.worker.settings.start_minimized {

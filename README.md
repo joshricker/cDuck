@@ -1,7 +1,8 @@
 # cDuck
 
-**cDuck v0.5.0** lowers games and music when your microphone or a voice chat
-app gets loud, then returns each app to its previous volume. It reads peak
+**cDuck v0.6.0** lowers games and music while you hold a push-to-talk key or
+when your microphone or voice chat gets loud. It returns each app to its
+previous volume when the conversation stops. It reads peak
 levels from Windows without recording audio. Any sound above the threshold
 can trigger it, including Discord notifications.
 
@@ -25,7 +26,30 @@ can trigger it, including Discord notifications.
 Press **Ctrl+Shift+D** to toggle ducking from any app. Closing the window sends
 cDuck to the tray by default. Click its tray icon or open the executable again
 to bring it back. Choose **Quit cDuck** in Settings or the tray menu to exit.
-Settings also controls the keyboard shortcut and window behavior.
+Open Settings to change the toggle shortcut preference and window behavior.
+
+## Use push to talk
+
+1. Under **Triggers**, click **Push to talk** and then **Set key**.
+2. Press and release the key you use in Discord. You can include Ctrl, Shift
+   or Alt, use a single left or right modifier, or select **Middle mouse**,
+   **Mouse 4** or **Mouse 5**. Click **Save**.
+3. Turn on **Ducking** and hold your key. Look for **Held** beside the
+   binding. The key works while a game is in focus or cDuck is in the tray.
+
+For push to talk on your side and automatic ducking when others speak,
+switch off the **microphone** trigger and leave **Discord** on. Otherwise
+your microphone can still trigger ducking even when the key is up.
+
+The key starts the profile's fade down immediately, bypassing microphone
+sensitivity and trigger delay. When you release it, the normal hold and fade
+back apply once all triggers are quiet. The strongest active reduction wins.
+
+Each profile starts with no key assigned. To remove a binding, choose
+**Push to talk → Clear → Save**. **Ctrl+Shift+D** is reserved for turning
+ducking on and off. cDuck checks only the configured key and its required
+modifiers while ducking is enabled. It leaves the key available to other
+apps and does not change your Discord settings or control your microphone.
 
 ## Customize it
 
@@ -154,5 +178,6 @@ Run `cargo test --locked`, `cargo fmt --check` and
 `cargo clippy --locked --all-targets -- -D warnings` for the automated checks.
 With cDuck closed and a Windows playback device available, run
 `cargo test --locked -- --ignored --test-threads=1` for the live mixer tests.
-They use private, silent sessions and a test process that reconnects and
-restarts. A real Discord call and microphone still need a separate check.
+They use private, silent sessions, simulated push-to-talk input and a test
+process that reconnects and restarts. Check the actual key binding and
+microphone separately in a Discord call.

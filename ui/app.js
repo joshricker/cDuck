@@ -10,7 +10,7 @@ const trigger = ({id, name}) => ({
 });
 const target = ({id, name}) => ({ id, name, enabled: true, min: 0, max: 100, thresholdDb: -80 });
 const blankProfile = name => ({
-  name, mode: 'all', triggers: [trigger(discord), trigger(defaultMic)], targets: [], exclusions: [],
+  name, mode: 'all', triggers: [trigger(discord), trigger(defaultMic)], pushToTalk: null, targets: [], exclusions: [],
   reduction: 60, attackMs: 100, holdMs: 500, releaseMs: 750, confirmMs: 40, curve: 'smooth'
 });
 
@@ -248,6 +248,9 @@ function updateFrame() {
   refreshTargets();
   updateMeters(triggerRows, true);
   updateMeters(targetRows, false);
+  const held = !!(profile().pushToTalk && frame.enabled && frame.pushToTalkHeld);
+  $('pushToTalk').classList.toggle('firing', held);
+  $('talkHeld').hidden = !held;
   $('enable').checked = frame.enabled;
   $('test').disabled = !!frame.testing;
   $('test').querySelector('span').textContent = frame.testing ? 'Testing…' : 'Test for 2s';
@@ -289,12 +292,15 @@ function drawCurve() {
 function render() {
   const p = profile();
   $('profileName').textContent = p.name;
+  $('talkKey').textContent = p.pushToTalk ? shortcutName(p.pushToTalk) : 'Set key';
+  $('pushToTalk').classList.toggle('bound', !!p.pushToTalk);
   $('all').setAttribute('aria-pressed', p.mode === 'all');
   $('selected').setAttribute('aria-pressed', p.mode === 'selected');
   $('exclusions').querySelector('span').textContent = 'Exclusions (' + p.exclusions.length + ')';
   $('triggerList').replaceChildren();
   triggerRows = p.triggers.map(triggerRow);
-  if (!triggerRows.length) $('triggerList').append(empty('No triggers', 'Add a microphone or a chat app.'));
+  if (!triggerRows.length) $('triggerList').append(empty('No audio triggers',
+    p.pushToTalk ? 'Hold your push-to-talk key to lower audio.' : 'Set a key or add a microphone or a chat app.'));
   targetKey = null;
   const timing = (key, label, max, unit = ' ms') => slider(p, key, label, 0, max, unit, drawCurve, () => save(false));
   $('timings').replaceChildren(timing('reduction', 'Reduction', 100, '%'), timing('attackMs', 'Fade down', 2000),
@@ -330,6 +336,121 @@ function setting(name, checked, change, note) {
   if (note) copy.append(element('small', '', note));
   line.append(copy, toggle(name, checked, change));
   return line;
+}
+
+// WebView2 uses Windows virtual-key numbers. Store the same codes the audio
+// worker checks, including the side when a modifier is used on its own.
+const keyNames = {
+  4: 'Middle mouse', 5: 'Mouse 4', 6: 'Mouse 5', 8: 'Backspace', 9: 'Tab', 13: 'Enter',
+  19: 'Pause', 20: 'Caps Lock', 32: 'Space', 33: 'Page Up', 34: 'Page Down', 35: 'End',
+  36: 'Home', 37: 'Left', 38: 'Up', 39: 'Right', 40: 'Down', 44: 'Print Screen', 45: 'Insert',
+  46: 'Delete', 93: 'Menu', 106: 'Num *', 107: 'Num +', 108: 'Num separator', 109: 'Num −',
+  110: 'Num .', 111: 'Num /', 144: 'Num Lock', 145: 'Scroll Lock', 160: 'Left Shift',
+  161: 'Right Shift', 162: 'Left Ctrl', 163: 'Right Ctrl', 164: 'Left Alt', 165: 'Right Alt',
+  186: ';', 187: '=', 188: ',', 189: '−', 190: '.', 191: '/', 192: 'Grave', 219: '[',
+  220: '\\', 221: ']', 222: "'", 226: 'OEM 102'
+};
+function keyName(key) {
+  if ((key >= 48 && key <= 57) || (key >= 65 && key <= 90)) return String.fromCharCode(key);
+  if (key >= 96 && key <= 105) return 'Num ' + (key - 96);
+  if (key >= 112 && key <= 135) return 'F' + (key - 111);
+  return keyNames[key];
+}
+function shortcutName({key, ctrl, shift, alt}) {
+  return [ctrl && 'Ctrl', shift && 'Shift', alt && 'Alt', keyName(key)].filter(Boolean).join(' + ');
+}
+function virtualKey(event) {
+  const code = event.keyCode;
+  if (code >= 16 && code <= 18) return 160 + (code - 16) * 2 + Number(event.location === 2);
+  return code;
+}
+
+function editPushToTalk() {
+  const p = profile();
+  let draft = p.pushToTalk;
+  let listening = false;
+  let pending;
+  const row = element('div', 'key-binding');
+  const label = element('output');
+  label.setAttribute('aria-label', 'Push-to-talk key');
+  const record = button('', () => capture(!listening));
+  row.append(label, record);
+  const mouse = element('div', 'mouse-keys');
+  const mouseKeys = [4, 5, 6];
+  for (const key of mouseKeys) {
+    mouse.append(button(keyName(key), () => choose({key, ctrl: false, shift: false, alt: false})));
+  }
+  const clear = button('Clear', () => choose(null), 'danger');
+  const commit = action('Save', () => { p.pushToTalk = draft; apply(); });
+
+  function refresh() {
+    label.textContent = listening ? (pending ? shortcutName(pending) : 'Press a key…')
+      : draft ? shortcutName(draft) : 'No key assigned';
+    record.textContent = listening ? 'Stop listening' : draft ? 'Change key' : 'Set key';
+    record.classList.toggle('listening', listening);
+    mouseKeys.forEach((key, i) => mouse.children[i].setAttribute('aria-pressed', draft?.key === key));
+    clear.disabled = !draft;
+    commit.disabled = listening || draft === p.pushToTalk;
+  }
+  function stop() { capture(false); }
+  function capture(active) {
+    if (listening === active) return;
+    listening = active;
+    pending = null;
+    send('capture', {active});
+    if (active) {
+      message('');
+      record.focus();
+      window.addEventListener('blur', stop);
+      $('popup').addEventListener('close', stop);
+    } else {
+      window.removeEventListener('blur', stop);
+      $('popup').removeEventListener('close', stop);
+    }
+    refresh();
+  }
+  function choose(binding) {
+    message('');
+    draft = binding;
+    stop();
+    refresh();
+  }
+  // Only the focused assignment button handles keys. Wait for release so
+  // a leading modifier can become either a single key or part of a chord.
+  record.onblur = stop;
+  record.onkeydown = event => {
+    if (!listening) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    const key = virtualKey(event);
+    if (key === 27) return stop();
+    if (event.metaKey || !keyName(key)) {
+      stop();
+      return message('Choose a different key. Windows shortcuts are unavailable.');
+    }
+    if (pending && (pending.key < 160 || pending.key > 165)) return;
+    const modifier = key >= 160 && key <= 165;
+    pending = {key, ctrl: !modifier && event.ctrlKey, shift: !modifier && event.shiftKey,
+      alt: !modifier && event.altKey};
+    refresh();
+  };
+  record.onkeyup = event => {
+    if (!listening || pending?.key !== virtualKey(event)) return;
+    event.preventDefault();
+    if (pending.key === 68 && pending.ctrl && pending.shift && !pending.alt) {
+      stop();
+      return message('Ctrl + Shift + D toggles ducking. Choose a different key.');
+    }
+    choose(pending);
+  };
+  refresh();
+  dialog('Push to talk', [
+    help('With Ducking on, hold your chat app’s push-to-talk key to lower other apps. Releasing it uses the usual hold and fade back.'),
+    row,
+    help('Press a single key or a combination with Ctrl, Shift or Alt. Esc cancels key assignment.'),
+    mouse,
+    help('To use only the key for your own voice, switch off the microphone trigger. Leave Discord on to duck when others speak.')
+  ], [clear, cancel(), commit]);
 }
 
 function editTrigger(item) {
@@ -503,7 +624,7 @@ function preferences() {
     option('closeToTray', 'Close to system tray', 'Keep cDuck running when the window closes.'),
     option('minimizeToTray', 'Minimize to system tray'),
     option('startMinimized', 'Start minimized'),
-    option('hotkey', 'Global keyboard shortcut', 'Ctrl + Shift + D toggles ducking while cDuck is running.')
+    option('hotkey', 'Toggle ducking shortcut', 'Ctrl + Shift + D turns ducking on or off. Set a push-to-talk key under Triggers.')
   ], [
     button('Quit cDuck', () => send('quit'), 'danger'),
     cancel(),
@@ -572,6 +693,7 @@ $('settings').onclick = preferences;
 $('enable').onchange = e => send('enable', { enabled: e.target.checked });
 $('tray').onclick = () => send('tray');
 $('test').onclick = () => send('test');
+$('pushToTalk').onclick = editPushToTalk;
 $('triggerAdd').onclick = () => chooseSource('trigger');
 $('targetAdd').onclick = () => chooseSource('target');
 $('advanced').onclick = advanced;

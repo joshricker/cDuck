@@ -58,13 +58,9 @@ impl Controller {
         monitor: &Monitor,
         firing: &[String],
         now: Instant,
-        testing: bool,
+        manual: bool,
     ) -> f32 {
-        let requested = if testing {
-            profile.reduction
-        } else {
-            strongest(profile, firing)
-        };
+        let requested = strongest(profile, firing, manual);
         let (level, strength) = self.fades.tick(profile, requested, now);
         self.plan.clear();
         if level > 0.0 {
@@ -83,14 +79,21 @@ impl Controller {
     }
 }
 
-fn strongest(profile: &Profile, firing: &[String]) -> u32 {
-    profile
+fn strongest(profile: &Profile, firing: &[String], manual: bool) -> u32 {
+    // A key press or a test skips audio confirmation, but must never turn
+    // the volume back up while another trigger requests a deeper reduction.
+    let audio = profile
         .triggers
         .iter()
         .filter(|t| t.enabled && firing.contains(&t.id))
         .map(|t| t.reduction.unwrap_or(profile.reduction))
         .max()
-        .unwrap_or(0)
+        .unwrap_or(0);
+    if manual {
+        audio.max(profile.reduction)
+    } else {
+        audio
+    }
 }
 
 fn target_limits(p: &Profile, id: &str, reduction: f32, strength: f32) -> Option<Limits> {
@@ -191,14 +194,37 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn push_to_talk_skips_detection_delay_and_shares_hold_with_audio() {
+        let mut profile = Settings::default().profiles.remove(0);
+        profile.confirm_ms = 5000;
+        profile.triggers[0].reduction = Some(75);
+        let discord = std::slice::from_ref(&profile.triggers[0].id);
+        let start = Instant::now();
+        let mut fade = Fade::default();
+        let mut at = |ms, signals: &[String], held| {
+            let depth = strongest(&profile, signals, held);
+            fade.tick(&profile, depth, start + Duration::from_millis(ms))
+        };
+        assert_eq!(at(0, &[], true), 0.0);
+        assert_eq!(at(100, &[], true), 0.6);
+        assert_eq!(at(6000, &[], true), 0.6);
+        assert_eq!(at(6100, discord, true), 0.6);
+        assert_eq!(at(6200, discord, true), 0.75);
+        assert_eq!(at(7200, discord, false), 0.75);
+        assert_eq!(at(7699, &[], false), 0.75);
+        assert_eq!(at(7700, &[], false), 0.75);
+        assert_eq!(at(8450, &[], false), 0.0);
+    }
+
+    #[test]
     fn overlap_uses_deepest_trigger_then_waits_for_everyone_to_stop() {
         let mut p = Settings::default().profiles.remove(0);
         p.triggers[0].reduction = Some(75);
         let discord = p.triggers[0].id.clone();
         let mic = p.triggers[1].id.clone();
-        assert_eq!(strongest(&p, &[mic.clone(), discord]), 75);
-        assert_eq!(strongest(&p, &[mic]), 60);
-        assert_eq!(strongest(&p, &[]), 0);
+        assert_eq!(strongest(&p, &[mic.clone(), discord], false), 75);
+        assert_eq!(strongest(&p, &[mic], false), 60);
+        assert_eq!(strongest(&p, &[], false), 0);
         let mut fade = Fade::default();
         let start = Instant::now();
         let at = |ms| start + Duration::from_millis(ms);
@@ -255,7 +281,7 @@ mod tests {
             enabled: true,
             threshold_db: -80,
         });
-        let custom = strongest(&p, std::slice::from_ref(&p.triggers[0].id));
+        let custom = strongest(&p, std::slice::from_ref(&p.triggers[0].id), false);
         let mut fades = Fades::default();
         let start = Instant::now();
         let mut check = |ms, requested, expected: f32| {

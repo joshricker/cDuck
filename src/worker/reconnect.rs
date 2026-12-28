@@ -6,6 +6,7 @@ use std::{
     fs,
     os::windows::process::CommandExt,
     process::{Command as Process, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
 };
 use windows::{
     Win32::{
@@ -105,7 +106,14 @@ fn rediscover_after_rejoin_and_restart() {
         threshold_db: -80,
     });
     settings.save(&dir).unwrap();
-    let mut worker = start_in(dir.clone()).unwrap();
+    // Simulate the chosen button without injecting input into the user's
+    // desktop. The polling thread, session, mixer and volume checks are real.
+    let pressed = Arc::new(AtomicBool::new(false));
+    let key = pressed.clone();
+    let mut worker = start_in(dir.clone(), move |k| {
+        k == b'V' && key.load(Ordering::Relaxed)
+    })
+    .unwrap();
     let launch = || {
         Process::new(&exe)
             .args([
@@ -123,6 +131,25 @@ fn rediscover_after_rejoin_and_restart() {
 
     let mut first = launch();
     wait_for(&worker, &id, Some(80.0));
+    settings.profiles[0].push_to_talk = Some(push_to_talk::Binding {
+        key: b'V',
+        ctrl: false,
+        shift: false,
+        alt: false,
+    });
+    worker
+        .send(&json!({"type":"save", "settings":settings}).to_string())
+        .unwrap();
+    worker.send(r#"{"type":"enable","enabled":true}"#).unwrap();
+    pressed.store(true, Ordering::Relaxed);
+    wait_for(&worker, &id, Some(32.0));
+    assert_eq!(worker.frame()["pushToTalkHeld"], true);
+    assert_eq!(worker.frame()["testing"], false);
+    pressed.store(false, Ordering::Relaxed);
+    wait_for(&worker, &id, Some(80.0));
+    assert_eq!(worker.frame()["pushToTalkHeld"], false);
+    worker.send(r#"{"type":"enable","enabled":false}"#).unwrap();
+
     worker.send(r#"{"type":"test"}"#).unwrap();
     wait_for(&worker, &id, Some(32.0));
     worker.send(r#"{"type":"enable","enabled":false}"#).unwrap();

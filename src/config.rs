@@ -1,3 +1,4 @@
+use crate::push_to_talk::Binding;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -23,6 +24,8 @@ pub struct Settings {
 pub struct Profile {
     pub name: String,
     pub mode: Mode,
+    #[serde(default)]
+    pub push_to_talk: Option<Binding>,
     pub triggers: Vec<Trigger>,
     pub targets: Vec<Target>,
     pub exclusions: Vec<Source>,
@@ -98,6 +101,7 @@ impl Default for Settings {
             profiles: vec![Profile {
                 name: "Default".into(),
                 mode: Mode::All,
+                push_to_talk: None,
                 triggers: vec![
                     trigger("app:discord.exe", "Discord.exe"),
                     trigger(DEFAULT_INPUT, "Default communications mic"),
@@ -150,6 +154,9 @@ impl Settings {
             return Err(invalid("Select a valid profile (up to 32 profiles)."));
         }
         for p in &self.profiles {
+            if let Some(binding) = p.push_to_talk {
+                binding.validate().map_err(invalid)?;
+            }
             if !valid_text(&p.name) || p.name.chars().count() > 48 {
                 return Err(invalid("Profile names must contain 1 to 48 characters."));
             }
@@ -216,6 +223,34 @@ pub fn state_dir() -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_profiles_have_no_binding_and_new_bindings_are_per_profile() {
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy["profiles"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("pushToTalk");
+        let mut settings: Settings = serde_json::from_value(legacy).unwrap();
+        assert_eq!(settings.profile().push_to_talk, None);
+        let mut second = settings.profile().clone();
+        second.name = "Push to talk".into();
+        second.push_to_talk = Some(Binding {
+            key: 5,
+            ctrl: false,
+            shift: false,
+            alt: false,
+        });
+        settings.profiles.push(second);
+        settings.validate().unwrap();
+        let bytes = serde_json::to_vec(&settings).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Settings>(&bytes).unwrap(),
+            settings
+        );
+        settings.profiles[1].push_to_talk.as_mut().unwrap().key = 0;
+        assert!(settings.validate().is_err());
+    }
 
     #[test]
     fn settings_survive_restart_and_invalid_changes_cannot_overwrite_them() {

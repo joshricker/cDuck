@@ -13,6 +13,8 @@ mod engine;
 #[cfg(windows)]
 mod mixer;
 #[cfg(windows)]
+mod push_to_talk;
+#[cfg(windows)]
 mod trigger;
 #[cfg(windows)]
 mod worker;
@@ -120,6 +122,7 @@ fn run(live: bool, terminal: bool, duck: bool) -> Result<(), Box<dyn std::error:
     };
     let mut next_scan = Instant::now();
     let mut reduction = 0.0;
+    let mut held = false;
 
     loop {
         if Instant::now() >= next_scan {
@@ -142,7 +145,10 @@ fn run(live: bool, terminal: bool, duck: bool) -> Result<(), Box<dyn std::error:
             let now = Instant::now();
             detector.tick(profile, &monitor, now);
             if let Some(control) = controller.as_mut() {
-                reduction = control.tick(profile, &monitor, &detector.firing, now, false);
+                held = profile
+                    .push_to_talk
+                    .is_some_and(|key| key.held(push_to_talk::down));
+                reduction = control.tick(profile, &monitor, &detector.firing, now, held);
             }
             if Instant::now() >= frame_end {
                 break;
@@ -153,7 +159,9 @@ fn run(live: bool, terminal: bool, duck: bool) -> Result<(), Box<dyn std::error:
         monitor.trigger_status = format!(
             "{} | {}",
             profile.name,
-            if detector.firing.is_empty() {
+            if held {
+                "Push to talk held".to_owned()
+            } else if detector.firing.is_empty() {
                 "Listening for triggers".to_owned()
             } else {
                 format!("Triggered by {}", detector.firing.join(", "))

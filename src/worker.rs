@@ -4,6 +4,7 @@ use crate::{
     audio::Monitor,
     config::{self, DEFAULT_INPUT, Settings},
     engine::Controller,
+    push_to_talk,
     trigger::Detector,
 };
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,7 @@ use std::{
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 enum Command {
     Enable { enabled: bool },
+    Capture { active: bool },
     Save { settings: Settings },
     Test,
 }
@@ -80,10 +82,10 @@ impl Drop for Worker {
 }
 
 pub fn start() -> io::Result<Worker> {
-    start_in(config::state_dir()?)
+    start_in(config::state_dir()?, push_to_talk::down)
 }
 
-fn start_in(dir: PathBuf) -> io::Result<Worker> {
+fn start_in(dir: PathBuf, down: impl Fn(u8) -> bool + Send + 'static) -> io::Result<Worker> {
     let settings = Settings::load(&dir).map_err(|e| {
         io::Error::new(
             e.kind(),
@@ -103,7 +105,7 @@ fn start_in(dir: PathBuf) -> io::Result<Worker> {
         .spawn(move || match open_controller(&path) {
             Ok(controller) => {
                 if ready.send(Ok(())).is_ok() {
-                    listen(controller, config, receiver, snapshot);
+                    listen(controller, config, receiver, snapshot, down);
                 }
             }
             Err(e) => {
@@ -130,11 +132,21 @@ fn open_controller(path: &Path) -> io::Result<Controller> {
 #[derive(Default)]
 struct Playback {
     enabled: bool,
+    capturing: bool,
     test_until: Option<Instant>,
     reduction: f32,
 }
 
 impl Playback {
+    fn push_to_talk(&self, settings: &Settings, down: impl Fn(u8) -> bool) -> bool {
+        self.enabled
+            && !self.capturing
+            && settings
+                .profile()
+                .push_to_talk
+                .is_some_and(|binding| binding.held(down))
+    }
+
     fn testing(&self, now: Instant) -> bool {
         self.test_until.is_some_and(|end| now < end)
     }
@@ -148,6 +160,10 @@ impl Playback {
                     self.test_until = None;
                 }
                 !enabled
+            }
+            Command::Capture { active } => {
+                self.capturing = active;
+                false
             }
             Command::Test => {
                 self.test_until = Some(now + Duration::from_secs(2));
@@ -171,6 +187,7 @@ fn listen(
     mut settings: Settings,
     receiver: mpsc::Receiver<Command>,
     frame: Snapshot,
+    down: impl Fn(u8) -> bool,
 ) {
     let mut monitor = Monitor::default();
     let mut detector = Detector::default();
@@ -192,6 +209,7 @@ fn listen(
         let profile = settings.profile();
         detector.tick(profile, &monitor, now);
         let testing = state.testing(now);
+        let held = state.push_to_talk(&settings, &down);
         if state.enabled || testing || state.reduction > 0.0 {
             // After a manual test, finish the normal hold and release even if
             // the master switch is off. Ignore real triggers in that case.
@@ -200,7 +218,7 @@ fn listen(
             } else {
                 &[]
             };
-            state.reduction = control.tick(profile, &monitor, signals, now, testing);
+            state.reduction = control.tick(profile, &monitor, signals, now, testing || held);
         } else if rescan {
             control.reset(&monitor);
         }
@@ -214,6 +232,7 @@ fn listen(
             }
             let data = json!({
                 "enabled":state.enabled, "testing":testing, "ducking":state.reduction > 0.0,
+                "pushToTalkHeld":held,
                 "reduction":state.reduction * 100.0, "error":warnings.join(" "),
                 "sources":sources(&monitor), "firing":detector.firing,
             });
@@ -308,6 +327,29 @@ mod reconnect;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_watch_the_bound_key_while_enabled_and_outside_the_picker() {
+        let now = Instant::now();
+        let mut settings = Settings::default();
+        let mut state = Playback::default();
+        let unpolled = |_| panic!("Unexpected key query");
+        state.command(Command::Enable { enabled: true }, &mut settings, now);
+        assert!(!state.push_to_talk(&settings, unpolled));
+        settings.profiles[0].push_to_talk = Some(push_to_talk::Binding {
+            key: 5,
+            ctrl: false,
+            shift: false,
+            alt: false,
+        });
+        assert!(state.push_to_talk(&settings, |key| key == 5));
+        state.command(Command::Capture { active: true }, &mut settings, now);
+        assert!(!state.push_to_talk(&settings, unpolled));
+        state.command(Command::Capture { active: false }, &mut settings, now);
+        assert!(state.push_to_talk(&settings, |key| key == 5));
+        assert!(state.command(Command::Enable { enabled: false }, &mut settings, now));
+        assert!(!state.push_to_talk(&settings, unpolled));
+    }
 
     #[test]
     fn meter_combines_sessions_without_hiding_an_unavailable_reading() {
