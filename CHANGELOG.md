@@ -1,66 +1,50 @@
 # cDuck changelog
 
-## 0.9.5 (unreleased)
+## 0.9.5
 
-- Widened **Settings** and put window options beside the ducking shortcut
-  and sound previews. The saved key and sound remain visible when the
-  shortcut is off.
-- **Output devices** now shows device assignments beside their actions.
-  **Save** and **Cancel** stay visible when the device list needs scrolling.
-- Refreshed the README and user guide with new screenshots, including
-  the light theme, output rules and shortcut sounds.
+This release includes all changes since v0.7.6. To upgrade from v0.7.x,
+choose **Quit cDuck** in the tray, then [install the new Windows ZIP](docs/GUIDE.md#updating-from-an-earlier-version).
+Your saved profiles carry over.
 
-## 0.9.4 (unreleased)
+### Output devices
 
-- Added optional **Assign speakers and headset** controls under **Settings →
-  Output devices**. Pick each device from a list or click **Use current** after
-  switching outputs in Windows. **Swap devices** reverses the assignments.
-- Outputs with identical names now have numbers to help tell them apart.
-  Existing rules still work without assigning either role.
+- Switch profiles, pause ducking or enable it when the default Windows
+  playback device changes. **Automatic switching** is off by default.
+- Use **Assign speakers and headset** to label each device. Pick from a list
+  or switch outputs in Windows and click **Use current**. Even two devices
+  with identical names can have different rules. Rules stay on this PC.
 
-## 0.9.3 (unreleased)
+### Shortcuts and sounds
 
-- Added **Settings → Output devices → Automatic switching**. Choose whether
-  to pause ducking, enable it, or enable it with a specific profile when
-  Windows changes the default playback device.
-- Automatic switching starts off. Turning it off keeps the saved rules,
-  current profile and ducking state. Rules stay local to this PC.
+- Change the global ducking shortcut in **Settings**. The default remains
+  **Ctrl+Shift+D**. cDuck checks for conflicts before saving.
+- Hear a rising cue when the shortcut turns ducking on and a double cue
+  when it turns ducking off. Preview **Glass** (default), **Spark**,
+  **Switch**, **Drop** or **Original**, or mute the sounds.
 
-## 0.9.2 (unreleased)
+### Desktop and profiles
 
-- Choose **Glass**, **Spark**, **Switch**, **Drop** or **Original** in
-  **Settings → Toggle ducking shortcut → Sound style**. Use the on and off
-  buttons to preview a pair before saving it for all profiles.
-- **Glass** is the new default. Upgrading keeps your shortcut and leaves
-  shortcut sounds off if you previously muted them.
+- Choose triggers and a reduction in the optional first-run setup.
+- Use the wider **Settings** window, light theme, compact view and local
+  app icons. The duck animates when ducking starts.
+- Switch profiles from the tray and see ducking status on the tray icon.
+- Export a profile as JSON and review imports before adding them as
+  separate, inactive profiles.
+- Updated the README and illustrated guide with new screenshots.
 
-## 0.9.1 (unreleased)
+### Diagnostics and volume recovery
 
-- Change the global ducking shortcut in **Settings**. The default stays
-  **Ctrl+Shift+D**. cDuck checks for conflicts with other applications
-  and push-to-talk keys across profiles before saving the new shortcut.
-- Hear one rising chirp when the shortcut turns ducking on and two lower
-  chirps when it turns ducking off. Preview both sounds or silence them
-  in **Settings**.
+- Open **Live diagnostics** to see the last 100 events, trigger levels,
+  playback sessions and devices. Export a local text report without app
+  names, device names or audio.
+- Use **Targets → Volume recovery** to restore one live session while the
+  others stay ducked. Manual mixer adjustments take priority.
 
-## 0.9.0 (unreleased)
+### Updates
 
-- Added app icons from local Windows executables, a light theme, a compact
-  window, a short duck animation and a tray icon that shows ducking status.
-- Added optional quick setup on first launch. Existing settings carry over.
-- Switch profiles from the tray. Export the active profile as JSON or review
-  an import and add it as a separate, inactive profile.
-- Open **Targets → Volume recovery** to inspect saved levels. Restore one
-  live session without affecting the other apps or losing manual adjustments.
-
-## 0.8.0 (unreleased)
-
-- Added **Live diagnostics** with recent activity, trigger readings, individual
-  playback volumes and audio devices. The last 100 events stay in memory.
-  You can save a local text report without app names, device names or audio.
-- Added automatic GitHub release checks after launch and daily. Settings
-  also offers automatic downloads or manual checks. You choose when to
-  install and restart. cDuck keeps a backup of the previous executable.
+- cDuck checks GitHub after launch and daily. Choose manual checks or
+  automatic downloads in **Settings → Software updates**. You decide when
+  to install and restart. cDuck keeps a backup of the previous executable.
 
 ## 0.7.6
 

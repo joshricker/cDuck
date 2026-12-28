@@ -13,8 +13,8 @@ and a game the target. Either side of the conversation will lower the game.
 
 ## Get started
 
-This guide shows v0.9.5 with sample apps and devices. For the current
-Windows download, see the [v0.7.6 guide](https://github.com/joshricker/cDuck/blob/v0.7.6/docs/GUIDE.md).
+This guide shows v0.9.5 with sample apps and devices. If you're coming
+from v0.7.x, [update manually](#updating-from-an-earlier-version) this time.
 
 Starting in v0.9.0, quick setup lets you choose Discord and
 microphone triggers, set a reduction and decide whether to lower all other

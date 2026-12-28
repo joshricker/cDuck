@@ -12,12 +12,10 @@
 Discord, your microphone or a push-to-talk button as a trigger. When the
 conversation pauses, each app fades back to its own volume.
 
-[**Download for Windows x64**](https://github.com/joshricker/cDuck/releases/latest) · [Release guide](https://github.com/joshricker/cDuck/blob/v0.7.6/docs/GUIDE.md) · [Build from source](DEVELOPMENT.md) · [Changelog](CHANGELOG.md)
+[**Download for Windows x64**](https://github.com/joshricker/cDuck/releases/latest) · [User guide](docs/GUIDE.md) · [Build from source](DEVELOPMENT.md) · [Changelog](CHANGELOG.md)
 
-**Which version am I looking at?** The Windows download is **v0.7.6**.
-The screenshots show **v0.9.5** on the `main` branch. See
-[what’s new in the development build](#development-preview) if you want
-headset switching, shortcut sounds or live diagnostics.
+[**New in v0.9.5**](#highlights) — Switch profiles with your headset,
+customize the shortcut and its sounds, and see what lowered an app’s volume.
 
 ![The Gaming profile with Discord above its threshold, the mic below it and four apps ducked by 80%](docs/images/cduck.png)
 
@@ -50,10 +48,11 @@ cDuck picks up new Discord sessions when you restart Discord or rejoin
 a call. If you want different settings for each game, duplicate a profile
 from the menu beside the duck.
 
-## Development preview
+## Highlights
 
-The following features are on `main` and **aren’t in the v0.7.6 download**.
-[Build the current source](DEVELOPMENT.md) or browse the [illustrated guide](docs/GUIDE.md).
+**Upgrading from v0.7.x?** Choose **Quit cDuck** in the tray and
+[install the new ZIP](docs/GUIDE.md#updating-from-an-earlier-version).
+Your profiles carry over. Future updates can download from inside the app.
 
 ### Switch profiles with your headset
 
@@ -103,7 +102,7 @@ cDuck checks its saved level when it returns.
 
 The Windows app uses the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 The executable is unsigned. Each release includes SHA-256 checksums and
-matching source. If you use v0.7.x, [update manually](docs/GUIDE.md#updating-from-an-earlier-version).
+matching source.
 
 [Report a bug](https://github.com/joshricker/cDuck/issues/new?template=bug-report.yml)
 or [suggest a feature](https://github.com/joshricker/cDuck/issues/new?template=feature-request.yml).
