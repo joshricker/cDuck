@@ -46,8 +46,19 @@ pub struct Settings {
 pub struct OutputRule {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<OutputRole>,
     pub enabled: bool,
     pub profile: Option<usize>,
+}
+
+// Roles are user assignments. Matching still uses the Windows endpoint ID
+// and the saved action, even if Windows reports a misleading device type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutputRole {
+    Speakers,
+    Headset,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -285,6 +296,7 @@ impl Settings {
             ));
         }
         let mut devices = HashSet::new();
+        let mut roles = HashSet::new();
         for rule in &self.output_rules {
             if !rule.id.strip_prefix("output:").is_some_and(valid_text)
                 || rule.id.chars().count() > 1024
@@ -293,6 +305,11 @@ impl Settings {
                 || !devices.insert(rule.id.as_str())
             {
                 return Err(invalid("Invalid or duplicate output device."));
+            }
+            if let Some(role) = rule.role
+                && !roles.insert(role)
+            {
+                return Err(invalid("Choose only one output for each device role."));
             }
             if let Some(index) = rule.profile
                 && (!rule.enabled || index >= self.profiles.len())
@@ -365,6 +382,7 @@ mod tests {
             settings.output_rules.push(OutputRule {
                 id: format!("output:{id}"),
                 name: "USB Audio".into(),
+                role: None,
                 enabled,
                 profile,
             });
@@ -373,6 +391,39 @@ mod tests {
         let duplicate = settings.output_rules[0].clone();
         settings.output_rules.push(duplicate);
         assert!(settings.validate().is_err());
+    }
+
+    #[test]
+    fn legacy_output_rules_have_no_role_and_manual_roles_are_unique() {
+        let legacy = serde_json::json!({
+            "id":"output:a", "name":"Headset", "enabled":false, "profile":null
+        });
+        let speakers: OutputRule = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(speakers.role, None);
+        assert_eq!(serde_json::to_value(&speakers).unwrap(), legacy);
+
+        let headset = OutputRule {
+            id: "output:b".into(),
+            enabled: true,
+            ..speakers.clone()
+        };
+        let mut settings = Settings {
+            output_rules: vec![speakers, headset],
+            ..Settings::default()
+        };
+        for role in [OutputRole::Headset, OutputRole::Speakers] {
+            settings.output_rules[0].role = Some(role);
+            settings.output_rules[1].role = Some(role);
+            assert!(settings.validate().is_err());
+        }
+        settings.output_rules[0].role = Some(OutputRole::Speakers);
+        settings.output_rules[1].role = Some(OutputRole::Headset);
+        settings.validate().unwrap();
+        let mut saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["outputRules"][0]["role"], "speakers");
+        assert_eq!(saved["outputRules"][1]["role"], "headset");
+        saved["outputRules"][0]["role"] = "unknown".into();
+        assert!(serde_json::from_value::<Settings>(saved).is_err());
     }
 
     #[test]
@@ -581,12 +632,14 @@ mod tests {
             OutputRule {
                 id: "output:speakers".into(),
                 name: "Speakers".into(),
+                role: Some(OutputRole::Speakers),
                 enabled: false,
                 profile: None,
             },
             OutputRule {
                 id: "output:headset".into(),
                 name: "Headset".into(),
+                role: Some(OutputRole::Headset),
                 enabled: true,
                 profile: Some(1),
             },

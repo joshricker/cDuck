@@ -1,5 +1,13 @@
 # cDuck changelog
 
+## 0.9.4 (unreleased)
+
+- Added optional **Assign speakers and headset** controls under **Settings →
+  Output devices**. Pick each device from a list or click **Use current** after
+  switching outputs in Windows. **Swap devices** reverses the assignments.
+- Outputs with identical names now have numbers to help tell them apart.
+  Existing rules still work without assigning either role.
+
 ## 0.9.3 (unreleased)
 
 - Added **Settings → Output devices → Automatic switching**. Choose whether

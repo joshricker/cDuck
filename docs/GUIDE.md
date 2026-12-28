@@ -200,6 +200,23 @@ device**. Automatic switching is off by default, including after upgrades.
    or choose **Enable with Gaming** if you have a profile named Gaming.
 4. Click **Save**. Switch the default output in Windows to try both rules.
 
+If the names are confusing, v0.9.4 adds **Assign speakers and headset**.
+This step is optional. You can leave working rules as they are.
+
+1. Open **Assign speakers and headset** with **Automatic switching** on.
+2. Select your speakers as the Windows output. When cDuck shows the new
+   default, click **Use current** next to **Speakers**. Repeat for **Headset**.
+   You can also choose each device from its list.
+3. Check the actions below the lists and click **Save**. New rules pause
+   ducking on speakers and enable it on the headset. First-time assignments
+   keep any actions you already set for those devices.
+
+**Swap devices** exchanges the two assignments. Actions and profiles move
+with their roles. Choosing **Not assigned** removes that role's rule.
+Windows can call both outputs “Headset” and cDuck will still recognize
+each by its device ID. If Windows uses one ID for both, cDuck can't detect
+the change. Use the ducking toggle or shortcut in that case.
+
 cDuck checks the output about once a second, even in the tray. It also
 applies the current device's rule at launch, when you enable switching or
 when you change that rule. A manual change stays in effect until the next

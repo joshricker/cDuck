@@ -156,6 +156,11 @@ override. Disable switching, save and restart. Check that the saved rules
 are still present but inactive. The interactive `--duck` command follows
 enabled output rules too.
 
+Give two outputs the same name. Assign each with **Use current**, then
+swap them and verify that actions and profiles follow the roles. Save,
+restart and check both outputs again. A disconnected assignment should
+remain visible until cleared and the same device cannot fill both roles.
+
 ### Updates
 
 Run `cargo test --locked github_download_and_verify -- --ignored --nocapture`

@@ -75,7 +75,11 @@ impl Playback {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{audio::Output, config::OutputRule, worker::Command};
+    use crate::{
+        audio::Output,
+        config::{OutputRole, OutputRule},
+        worker::Command,
+    };
     use std::time::Instant;
 
     const SPEAKERS: &str = "output:speakers";
@@ -93,6 +97,7 @@ mod tests {
             settings.output_rules.push(OutputRule {
                 id: id.into(),
                 name: "USB Audio".into(),
+                role: None,
                 enabled,
                 profile,
             });
@@ -179,6 +184,37 @@ mod tests {
         assert!(edit(&mut state, &mut settings, |s| s.output_switching = true));
         assert!(state.enabled);
         assert_eq!(settings.active, 1);
+    }
+
+    #[test]
+    fn manual_device_roles_follow_endpoint_ids_even_when_both_outputs_say_headset() {
+        let mut settings = configured();
+        settings.output_switching = false;
+        settings.output_rules[0].role = Some(OutputRole::Speakers);
+        settings.output_rules[1].role = Some(OutputRole::Headset);
+        let mut monitor = devices(SPEAKERS);
+        for rule in &mut settings.output_rules {
+            rule.name = "Headset".into();
+        }
+        for output in &mut monitor.playback {
+            output.name = "Headset".into();
+        }
+        let mut state = Playback::default();
+        assert!(!state.scan_outputs(&monitor, &mut settings));
+        assert!(state.enabled);
+        assert!(edit(&mut state, &mut settings, |s| s.output_switching = true));
+        assert!(!state.enabled);
+        monitor.playback.reverse();
+        monitor.default_output = HEADSET.into();
+        assert!(state.scan_outputs(&monitor, &mut settings));
+        assert!(state.enabled);
+        assert_eq!(settings.profile().name, "Gaming");
+        // A user can customize the speakers' action independently of the role.
+        assert!(!edit(&mut state, &mut settings, |s| s.output_rules[0]
+            .enabled = true));
+        monitor.default_output = SPEAKERS.into();
+        assert!(state.scan_outputs(&monitor, &mut settings));
+        assert!(state.enabled);
     }
 
     #[test]

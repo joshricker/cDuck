@@ -233,7 +233,7 @@ pub fn add(settings: &Settings, mut profile: Profile) -> Result<Settings, String
 mod tests {
     use super::*;
     use crate::{
-        config::{Mode, OutputRule, SoundStyle, Source, Target, UpdateMode},
+        config::{Mode, OutputRole, OutputRule, SoundStyle, Source, Target, UpdateMode},
         push_to_talk::Binding,
     };
     use serde_json::{Value, json};
@@ -288,6 +288,7 @@ mod tests {
             output_rules: vec![OutputRule {
                 id: "output:private-device".into(),
                 name: "Private headset".into(),
+                role: Some(OutputRole::Headset),
                 enabled: true,
                 profile: Some(0),
             }],
@@ -296,6 +297,7 @@ mod tests {
         let exported = String::from_utf8(encode(current.profile()).unwrap()).unwrap();
         assert!(!exported.contains("outputRules"));
         assert!(!exported.contains("outputSwitching"));
+        assert!(!exported.contains("\"role\""));
         assert!(!exported.contains("private-device"));
         assert!(!exported.contains("Private headset"));
         let mut incoming = current.profile().clone();

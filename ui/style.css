@@ -244,16 +244,25 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .key-binding button { flex: none }
 .key-binding button.listening { border-color: var(--gold); color: var(--gold) }
 .output-devices, .shortcut-settings { padding: 13px; background: var(--inset); border: 1px solid var(--edge); border-radius: 10px }
-.output-devices summary { display: flex; align-items: center; cursor: pointer; gap: 10px; padding: 13px; margin: -13px;
+.output-devices > summary { display: flex; align-items: center; cursor: pointer; gap: 10px; padding: 13px; margin: -13px;
   border-radius: inherit; scroll-margin-top: 4px }
-.output-devices summary:hover { background: var(--soft) }
-.output-devices summary span { flex: 1; min-width: 0 }
-.output-devices summary small { margin-top: 2px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
-.output-devices summary svg:first-child, .output-devices:has(input:checked) .rule-count { color: var(--gold) }
-.output-devices summary svg:last-child { color: var(--muted) }
-.output-devices[open] summary svg:last-child { transform: rotate(180deg) }
+.output-devices > summary:hover { background: var(--soft) }
+.output-devices > summary span { flex: 1; min-width: 0 }
+.output-devices > summary small { margin-top: 2px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+.output-devices > summary svg:first-child, .output-devices:has(input:checked) .rule-count { color: var(--gold) }
+.output-devices > summary svg:last-child { color: var(--muted) }
+.output-devices[open] > summary svg:last-child { transform: rotate(180deg) }
 .output-devices .setting { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--edge) }
 .output-devices p { margin-top: 7px }
+.output-pair { margin-top: 10px }
+.output-pair > summary { color: var(--gold); font-size: 13px; font-weight: 600; cursor: pointer; padding: 3px 0 }
+.output-pair > summary:hover { text-decoration: underline }
+.pair-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px; margin-top: 6px }
+.pair-field strong { font-size: 13px }
+.pair-field select { grid-column: 1 / -1; width: 100%; background: var(--panel); text-overflow: ellipsis }
+.pair-field button, .output-pair > button { color: var(--gold); font-size: 12px; min-height: 27px }
+.output-pair > button { margin: 6px 0 0 -7px }
+.pair-notice { margin-top: 7px; line-height: 1.5 }
 .output-device { display: grid; align-items: baseline; grid-template-columns: minmax(0, 1fr) auto; gap: 7px;
   padding-top: 11px; margin-top: 11px; border-top: 1px solid var(--edge) }
 .output-device span { overflow-wrap: anywhere; font-weight: 550; font-size: 13px }

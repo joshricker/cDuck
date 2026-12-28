@@ -788,6 +788,91 @@ window.cduckOutputs = state => {
   refreshOutputs?.();
 };
 
+// Pairing is optional. Each role belongs to an ordinary endpoint rule, so
+// manual labels and Windows device names never compete to choose an action.
+function outputPair(rules, changed) {
+  const box = element('details', 'output-pair');
+  const header = element('summary', '', 'Assign speakers and headset');
+  const note = help('Choose a device or switch outputs in Windows and click Use current. New rules pause ducking on speakers and enable it on a headset.');
+  const notice = element('small', 'pair-notice');
+  notice.role = 'status';
+  const swap = button('Swap devices', () => {
+    const speakers = assigned('speakers');
+    const headset = assigned('headset');
+    if (!speakers || !headset) return;
+    rules.set(headset.id, {...speakers, id: headset.id, name: headset.name});
+    rules.set(speakers.id, {...headset, id: speakers.id, name: speakers.name});
+    changed();
+  }, 'text-button');
+  box.append(header, note);
+  const assigned = role => [...rules.values()].find(rule => rule.role === role);
+
+  function assign(role, id) {
+    const previous = assigned(role);
+    const existing = rules.get(id);
+    if (previous?.id === id) return;
+    if (existing?.role) {
+      notice.textContent = 'Choose two different Windows outputs. This one is already assigned.';
+      return;
+    }
+    const name = find(outputs.devices, id)?.name ?? existing?.name;
+    if (id && !name) return;
+    if (previous) rules.delete(previous.id);
+    if (id) {
+      // Keep a device's custom action on first assignment. If a role moves,
+      // its action and any selected profile move with it.
+      const action = previous ?? existing;
+      const enabled = action?.enabled ?? (role === 'headset');
+      rules.set(id, {id, name, role, enabled, profile: action?.profile ?? null});
+    }
+    changed();
+  }
+
+  const fields = ['Speakers', 'Headset'].map(label => {
+    const role = label.toLowerCase();
+    const row = element('div', 'pair-field');
+    const select = element('select');
+    select.setAttribute('aria-label', label + ' output');
+    select.onchange = () => {
+      assign(role, select.value);
+      select.value = assigned(role)?.id || '';
+    };
+    const use = button('Use current', () => {
+      if (outputs.defaultId) assign(role, outputs.defaultId);
+    }, 'text-button');
+    use.title = 'Use current output as ' + role;
+    use.setAttribute('aria-label', use.title);
+    row.append(element('strong', '', label), use, select);
+    box.append(row);
+    return {role, select, use};
+  });
+  box.append(swap, notice);
+
+  function refresh(labels, online) {
+    const current = outputs.defaultId;
+    swap.hidden = !assigned('speakers') || !assigned('headset');
+    notice.textContent = labels.size === 1
+      ? 'Windows lists one output. Switch to another output to assign it separately.'
+      : 'Moving or clearing an assignment removes its previous rule when you save.';
+    for (const {role, select, use} of fields) {
+      const selected = assigned(role)?.id || '';
+      const none = element('option', '', 'Not assigned');
+      none.value = '';
+      select.replaceChildren(none);
+      for (const [id, name] of labels) {
+        const prefix = !online.has(id) ? 'Offline · ' : id === current ? 'Default · ' : '';
+        const option = element('option', '', prefix + name);
+        option.value = id;
+        option.disabled = !!rules.get(id)?.role && id !== selected;
+        select.append(option);
+      }
+      select.value = selected;
+      use.disabled = !online.has(current) || current === selected;
+    }
+  }
+  return {box, refresh};
+}
+
 function outputSettings(draft) {
   const section = element('details', 'output-devices');
   const summary = element('summary');
@@ -803,13 +888,18 @@ function outputSettings(draft) {
   const hint = help('');
   const list = element('div', 'output-list');
   const empty = help('Connect speakers or a headset to add a rule.');
-  section.append(summary, automatic, hint, list, empty);
+  const rules = new Map((draft.outputRules || []).map(rule => [rule.id, rule]));
+  const pair = outputPair(rules, changed);
+  section.append(summary, automatic, hint, pair.box, list, empty);
   section.ontoggle = () => { if (section.open) summary.scrollIntoView({block: 'start'}); };
 
   // Keep each control bound to its endpoint while the device list changes.
   // Never change the saved rules until the user accepts Settings.
-  const rules = new Map((draft.outputRules || []).map(rule => [rule.id, rule]));
   const rows = new Map();
+  function changed() {
+    draft.outputRules = [...rules.values()];
+    refresh();
+  }
   function updateCount() {
     const state = draft.outputSwitching ? 'On' : 'Off';
     count.textContent = rules.size ? state + ' · ' + rules.size + (rules.size === 1 ? ' rule' : ' rules') : state;
@@ -828,19 +918,15 @@ function outputSettings(draft) {
     choice('pause', 'Pause ducking');
     choice('enable', 'Enable ducking');
     draft.profiles.forEach((p, i) => choice('profile:' + i, 'Enable with ' + p.name));
-    const rule = rules.get(id);
-    select.value = !rule ? 'unchanged' : !rule.enabled ? 'pause'
-      : rule.profile == null ? 'enable' : 'profile:' + rule.profile;
     select.onchange = () => {
       const action = select.value;
       if (action === 'unchanged') rules.delete(id);
       else {
         const name = find(outputs.devices, id)?.name ?? deviceName;
         const profile = action.startsWith('profile:') ? Number(action.slice(8)) : null;
-        rules.set(id, {id, name, enabled: action !== 'pause', profile});
+        rules.set(id, {...rules.get(id), id, name, enabled: action !== 'pause', profile});
       }
-      draft.outputRules = [...rules.values()];
-      updateCount();
+      changed();
     };
     row.append(label, status, select);
     list.append(row);
@@ -855,6 +941,7 @@ function outputSettings(draft) {
       ? 'Choose what happens when the Windows default output changes. Save to apply the current output’s rule.'
       : 'Turn on to set rules for each Windows output. Off keeps your current profile and ducking state.';
     list.hidden = !draft.outputSwitching;
+    pair.box.hidden = !draft.outputSwitching || names.size === 0;
     empty.hidden = !draft.outputSwitching || online.size > 0;
     for (const [id, view] of rows) {
       if (names.has(id)) continue;
@@ -869,17 +956,25 @@ function outputSettings(draft) {
       if (!byName.has(name)) byName.set(name, []);
       byName.get(name).push(id);
     }
+    const labels = new Map();
     for (const [id, name] of names) {
       if (!rows.has(id)) rows.set(id, makeRow(id, name));
       const {row, label, status, select} = rows.get(id);
       const same = byName.get(name);
-      label.textContent = same.length > 1 ? name + ' #' + (same.indexOf(id) + 1) : name;
+      const windowsName = same.length > 1 ? name + ' #' + (same.indexOf(id) + 1) : name;
+      labels.set(id, windowsName);
+      const rule = rules.get(id);
+      select.value = !rule ? 'unchanged' : !rule.enabled ? 'pause'
+        : rule.profile == null ? 'enable' : 'profile:' + rule.profile;
+      const role = rule?.role === 'speakers' ? 'Speakers' : rule?.role === 'headset' ? 'Headset' : '';
+      label.textContent = role ? role + ' · ' + windowsName : windowsName;
       const active = online.has(id) && outputs.defaultId === id;
       if (active) summaryText = 'Default · ' + label.textContent;
       row.classList.toggle('current', active);
       status.textContent = active ? 'Default' : online.has(id) ? '' : 'Offline';
       select.setAttribute('aria-label', label.textContent + (status.textContent ? ' · ' + status.textContent : ''));
     }
+    pair.refresh(labels, online);
     current.textContent = current.title = summaryText;
     updateCount();
   }
