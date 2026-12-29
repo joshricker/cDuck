@@ -11,7 +11,7 @@ body:
     attributes:
       label: What would you like to do?
       description: Describe when you would use this and what gets in the way today.
-      placeholder: I want to recognize when I toggle ducking without looking away from my game.
+      placeholder: I want quieter shortcut sounds when I switch to headphones.
     validations:
       required: true
   - type: textarea
@@ -19,4 +19,4 @@ body:
     attributes:
       label: How would you like cDuck to handle it?
       description: If you have a particular control or setting in mind, describe it here.
-      placeholder: Let me choose my own local WAV files for the on and off sounds.
+      placeholder: Let me adjust shortcut sound volume separately for each output device.

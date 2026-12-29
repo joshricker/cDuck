@@ -245,6 +245,7 @@ impl IndicatorSample {
 
 struct Desktop {
     worker: Worker,
+    cues: cue::Library,
     updater: updates::Updater,
     tray: Tray,
     overlay: overlay::Overlay,
@@ -529,6 +530,7 @@ impl Desktop {
         // Reserve the new shortcut before changing anything on disk. If the
         // combination is taken or the save fails, the old one stays active.
         let next: Settings = serde_json::from_value(settings).map_err(|e| e.to_string())?;
+        self.cues.validate(&next.custom_sounds)?;
         let previous = &self.worker.settings;
         let change = previous.hotkey != next.hotkey || previous.toggle_key != next.toggle_key;
         let replacement = if change && next.hotkey {
@@ -537,6 +539,7 @@ impl Desktop {
             None
         };
         self.worker.save(next)?;
+        self.cues.sync(&self.worker.settings);
         if change {
             self.tray.shortcut = replacement;
             self.tray.shortcut_error = None;
@@ -582,6 +585,7 @@ impl Desktop {
             }
             Some("compact") => self.set_compact(command["active"] == true),
             Some("cancelImport") => self.pending_profile = None,
+            Some("discardCueDraft") => self.cues.discard(),
             Some(action @ ("importProfile" | "exportProfile" | "addProfile")) => {
                 let result = self
                     .profile_action(action)
@@ -624,6 +628,7 @@ impl Desktop {
                 }
             }
             Some("preferences") => {
+                self.cues.discard();
                 // Read the actual shortcut each time Settings opens. The user
                 // may have removed it or moved the executable between launches.
                 let state = startup::status();
@@ -669,12 +674,34 @@ impl Desktop {
                 }
             }
             Some("stopIndicatorPreview") => self.indicator_sample = None,
+            Some("chooseCue") => {
+                if let Some(enabled) = command["enabled"].as_bool() {
+                    let owner = HWND(self.window.hwnd() as _);
+                    let result = crate::file_dialog::sound(owner, enabled).and_then(|path| {
+                        if let Some(file) = &path {
+                            self.cues.pick(enabled, file.clone())?;
+                        }
+                        Ok(path)
+                    });
+                    let reply = match result {
+                        Ok(path) => json!({"enabled":enabled, "path":path}),
+                        Err(error) => json!({"enabled":enabled, "error":error}),
+                    };
+                    self.script(&format!("window.cduckCueChosen?.({reply})"));
+                }
+            }
             Some("previewCue") => {
                 if let Some(enabled) = command["enabled"].as_bool() {
                     // Preview the unsaved choice without changing the active hotkey.
                     let result = serde_json::from_value(command["style"].take())
                         .map_err(|_| "Choose a sound style to preview.")
-                        .and_then(|style| cue::play(style, enabled));
+                        .and_then(|style| {
+                            self.cues.preview(
+                                style,
+                                enabled,
+                                command["path"].as_str().map(std::path::Path::new),
+                            )
+                        });
                     let error = json!(result.err());
                     self.script(&format!("window.cduckCueResult({error})"));
                 }
@@ -753,8 +780,9 @@ impl Desktop {
                 // duck, a UI switch, a tray click or push-to-talk activity.
                 if self.worker.enabled != previous
                     && self.worker.settings.toggle_sounds
-                    && let Err(error) =
-                        cue::play(self.worker.settings.sound_style, self.worker.enabled)
+                    && let Err(error) = self
+                        .cues
+                        .toggle(self.worker.settings.sound_style, self.worker.enabled)
                 {
                     self.error = Some(error.into());
                 }
@@ -830,6 +858,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let proxy = events.create_proxy();
     let first_launch = !config::state_dir()?.join("settings.json").try_exists()?;
     let worker = worker::start()?;
+    let mut cues = cue::Library::default();
+    cues.sync(&worker.settings);
     let tray = Tray::new(&worker)?;
     let window = WindowBuilder::new()
         .with_title(concat!("cDuck v", env!("CARGO_PKG_VERSION")))
@@ -843,6 +873,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
     let context = WebContext::new(Some(crate::config::state_dir()?.join("WebView2")));
     let mut app = Desktop {
         worker,
+        cues,
         updater: updates::Updater::new(),
         tray,
         overlay: overlay::Overlay::default(),

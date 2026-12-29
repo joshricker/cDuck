@@ -118,7 +118,8 @@ update the SDK version and SHA-256 in `tools/notices.ps1`.
 | `src/main.rs` | Handles command-line options and schedules meter updates. |
 | `src/desktop.rs` | Hosts the embedded window, tray icon and keyboard shortcut. |
 | `src/shortcut.rs` | Validates the toggle key and registers the Windows shortcut. |
-| `src/desktop/cue.rs` | Generates and plays the selected shortcut sounds locally. |
+| `src/desktop/cue.rs` | Generates built-in sounds, caches separate saved and preview sounds and plays shortcut feedback. |
+| `src/desktop/cue/decode.rs` | Decodes local WAV, MP3 and Ogg clips to 16-bit PCM with Symphonia and symphonia-opus. |
 | `src/desktop/indicator.rs` | Renders tray states and the tooltip with the active trigger, reduction and profile. |
 | `src/desktop/overlay.rs` | Renders the click-through indicator and its preview at the selected scale, opacity and position. |
 | `ui/indicator.js`, `ui/indicator.css` | Edit the indicator layout and position, preview it on the desktop and save with Settings. |
@@ -128,7 +129,8 @@ update the SDK version and SHA-256 in `tools/notices.ps1`.
 | `src/app_icons.rs` | Extracts and caches local app icons off the audio thread. |
 | `src/app_icons/discord.rs` | Looks up the installed Discord, PTB or Canary icon between calls. |
 | `src/push_to_talk.rs` | Checks the selected push-to-talk binding. |
-| `src/profile_io.rs` | Handles profile JSON validation and native file dialogs. |
+| `src/profile_io.rs` | Handles profile JSON imports and exports. |
+| `src/file_dialog.rs` | Opens native file dialogs for profile transfers and shortcut sounds. |
 | `src/mixer/recovery.rs` | Inspects pending restores and rechecks live volumes before a manual restore. |
 | `src/startup.rs` | Manages the optional per-user sign-in shortcut. |
 | `src/worker.rs` | Runs the audio engine independently of the window. |
@@ -191,13 +193,24 @@ cargo test --locked -- --ignored --test-threads=1 isolated_windows_session redis
 
 ### Shortcut sounds
 
-With a playback device connected, preview both cues for each **Sound style**
+With a playback device connected, preview both cues for each built-in **Sound style**
 in Settings. Save a style, preview another, then cancel. Send cDuck to the
 tray and check that the shortcut plays the saved pair. Listen for one
 rising sound on enable and two falling sounds on pause, even when holding
 the key. Disable the sounds and restart to check that the key still works
 silently and that the style is remembered. Check that the tray switch and
 push to talk remain silent too.
+
+For **Custom**, choose a WAV for On and an Ogg file for Off. Preview
+both, save, restart and toggle rapidly. Replace one with an MP3 and
+cancel. Verify the saved pair is unchanged. Remove one selection, save
+and check that only that direction plays Glass. Test missing and invalid
+files with disposable copies. Check that exported profiles omit paths.
+
+The compressed files under `tests/sounds` are original one-second stereo
+sine tones for decoder tests. The tests check frequency on both channels,
+sample rate and duration without using a playback device. Only the source
+archive includes these fixtures.
 
 ### Settings layout
 

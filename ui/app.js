@@ -998,6 +998,52 @@ function outputSettings(draft) {
   return section;
 }
 
+function customCues(draft, preview) {
+  const panel = element('div', 'custom-cues');
+  let picking;
+  for (const enabled of [true, false]) {
+    const name = enabled ? 'On' : 'Off';
+    const key = enabled ? 'on' : 'off';
+    const row = element('div', 'cue-file');
+    const play = button(name, () => preview(enabled), '', 'play');
+    play.title = 'Preview ' + name + ' sound';
+    play.setAttribute('aria-label', play.title);
+    const file = element('span', 'copy');
+    file.setAttribute('role', 'status');
+    const choose = button('', () => {
+      picking = {enabled, update};
+      message('');
+      send('chooseCue', {enabled});
+    }, 'text-button');
+    choose.setAttribute('aria-label', 'Choose ' + name + ' sound');
+    const reset = tool('Reset ' + name + ' sound to Glass', 'close', () => {
+      message('');
+      update(null);
+      choose.focus();
+    });
+    function update(path) {
+      draft.customSounds[key] = path;
+      file.textContent = file.title = path ? path.split(/[\\/]/).pop() : 'Glass';
+      choose.textContent = path ? 'Replace…' : 'Choose…';
+      reset.hidden = !path;
+    }
+    update(draft.customSounds[key]);
+    row.append(play, file, choose, reset);
+    panel.append(row);
+  }
+  panel.append(element('small', '',
+    'WAV, MP3 or OGG · Up to 10 seconds and 10 MB. Keep the files in place.'));
+  window.cduckCueChosen = ({enabled, path, error}) => {
+    if (!picking || picking.enabled !== enabled) return;
+    const {update} = picking;
+    picking = null;
+    if (!$('popup').open || !panel.isConnected || panel.hidden) return;
+    if (error) message(error);
+    else if (path) update(path);
+  };
+  return panel;
+}
+
 function shortcutSettings(draft, commit) {
   const section = element('div', 'shortcut-settings');
   const controls = element('fieldset', 'shortcut-controls');
@@ -1021,25 +1067,42 @@ function shortcutSettings(draft, commit) {
   const style = element('label', 'field sound-style', 'Sound style');
   const sounds = element('select');
   sounds.setAttribute('aria-label', 'Sound style');
-  for (const name of ['Glass', 'Spark', 'Switch', 'Drop', 'Original']) {
+  for (const name of ['Glass', 'Spark', 'Switch', 'Drop', 'Original', 'Custom']) {
     const option = element('option', '', name === 'Glass' ? 'Glass (default)' : name);
     option.value = name.toLowerCase();
     sounds.append(option);
   }
   sounds.value = draft.soundStyle;
-  sounds.onchange = () => { draft.soundStyle = sounds.value; };
   style.append(sounds);
-  const preview = enabled => send('previewCue', {style: draft.soundStyle, enabled});
+  const preview = enabled => send('previewCue', {
+    style: draft.soundStyle, enabled,
+    path: draft.soundStyle === 'custom' ? draft.customSounds[enabled ? 'on' : 'off'] : null
+  });
+  window.cduckCueResult = problem => {
+    if ($('popup').open && controls.isConnected) message(problem || '');
+  };
   const previews = element('div', 'cue-preview');
   previews.append(
     button('On · rising', () => preview(true), '', 'play'),
     button('Off · double', () => preview(false), '', 'play')
   );
+  const files = customCues(draft, preview);
+  function showStyle() {
+    previews.hidden = sounds.value === 'custom';
+    files.hidden = !previews.hidden;
+  }
+  sounds.onchange = () => {
+    draft.soundStyle = sounds.value;
+    message('');
+    showStyle();
+    if (!files.hidden) files.scrollIntoView({block: 'nearest'});
+  };
+  showStyle();
   controls.append(picker.row,
     element('small', '', 'Use Ctrl or Alt with a key, or a function key. Esc cancels.'),
     setting('Shortcut sounds', draft.toggleSounds, on => { draft.toggleSounds = on; },
       'Play a sound when you use the shortcut.'),
-    style, previews);
+    style, previews, files);
   return section;
 }
 
@@ -1071,7 +1134,8 @@ function preferences({enabled, moved, temporary, error}) {
   const draft = {
     hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, soundStyle: 'glass',
     outputSwitching: false, accent: 'gold', showIndicator: false, ...settings,
-    indicator: {...indicatorDefaults, ...settings.indicator}
+    indicator: {...indicatorDefaults, ...settings.indicator},
+    customSounds: {on: null, off: null, ...settings.customSounds}
   };
   // Preview both appearance controls without writing to the saved profile.
   // A device switch can redraw the window while Preferences is still open.
@@ -1079,6 +1143,7 @@ function preferences({enabled, moved, temporary, error}) {
   $('popup').addEventListener('close', () => {
     if (appearanceDraft !== draft) return;
     appearanceDraft = null;
+    send('discardCueDraft');
     applyAppearance();
   }, {once: true});
   let startup = enabled;
@@ -1115,9 +1180,6 @@ function preferences({enabled, moved, temporary, error}) {
     commit.disabled = false;
     if (problem) return message(problem);
     close();
-  };
-  window.cduckCueResult = problem => {
-    if ($('popup').open && commit.isConnected) message(problem || '');
   };
   const general = element('div', 'window-settings');
   const title = element('h3', 'settings-title');

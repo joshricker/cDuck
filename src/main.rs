@@ -21,6 +21,8 @@ mod display;
 #[cfg(windows)]
 mod engine;
 #[cfg(windows)]
+mod file_dialog;
+#[cfg(windows)]
 mod mic;
 #[cfg(windows)]
 mod mixer;

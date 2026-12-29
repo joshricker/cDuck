@@ -2,6 +2,9 @@
 
 ## 0.9.9 (unreleased)
 
+- [Choose your own shortcut sounds](docs/GUIDE.md#custom-shortcut-sounds).
+  Pick a separate WAV, MP3 or Ogg file for On and Off, preview each one
+  and keep Glass for either sound you leave blank. Paths stay on this PC.
 - [Customize the on-screen indicator](docs/GUIDE.md#customize-the-indicator)
   in Settings. Keep just the duck, the reduction percentage or the bar,
   or choose any combination of the five details. Hide **Source** to keep

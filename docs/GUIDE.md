@@ -19,7 +19,7 @@ either side of the conversation can lower the game.
 cDuck runs as a standalone Windows x64 executable. It uses the
 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 The screenshots show v0.9.8 with sample apps and devices, except for the
-v0.9.9 indicator editor.
+v0.9.9 indicator editor and custom shortcut sounds.
 
 1. Download the ZIP ending in **-windows-x64.zip** from the
    [latest release](https://github.com/joshricker/cDuck/releases/latest).
@@ -275,12 +275,34 @@ Use the play buttons to hear both cues without changing your mix, even
 when shortcut sounds are muted. Click **Save** to use that style across
 all profiles. **Cancel** keeps the previous style.
 
-- **On** plays one rising sound. Your triggers can lower other apps again.
-- **Off** plays two lower, falling sounds. Ducking is paused.
+- **On** lets your triggers lower other apps again. The built-in styles
+  play one rising sound.
+- **Off** pauses ducking. The built-in styles play two lower, falling sounds.
 
 Voice activity, push to talk and clicking the window or tray switch stay
 silent. To keep the keyboard shortcut without the sounds, switch off
 **Shortcut sounds** and click **Save**.
+
+### Custom shortcut sounds
+
+Available in the **v0.9.9 development build**. Choose different sounds so
+you can tell which way you toggled ducking without looking at the screen.
+
+1. Open **Settings** and enable **Toggle ducking shortcut** and **Shortcut
+   sounds**. Set **Sound style** to **Custom**.
+2. Click **Choose…** beside **On** or **Off**. Select a local WAV, MP3 or
+   OGG (Vorbis or Opus) file. Use mono or stereo clips up to 10 seconds
+   and 10 MB each. You can mix file formats.
+3. Click the **On** and **Off** play buttons to check the sounds. **Replace…**
+   changes one file. The **×** beside a file resets that sound to Glass.
+4. Click **Save**. The pair applies to the toggle shortcut across all profiles.
+
+![Settings showing separate On and Off previews with Sunrise.wav and Nightfall.ogg selected](images/custom-sounds.png)
+
+Keep your files in place. cDuck remembers their locations and loads the
+sounds into memory. If a file is missing when you reopen cDuck, the
+shortcut uses Glass for that sound. Choose the file again to reload it.
+Switching to a built-in style keeps your custom choices for later.
 
 ## Output devices
 
@@ -534,7 +556,7 @@ By default cDuck stores its data in `%APPDATA%\cDuck`.
 
 | Item | What it contains |
 | --- | --- |
-| `settings.json` | Profiles, selected apps and devices, output rules with device names and IDs, keyboard or mouse bindings and preferences. |
+| `settings.json` | Profiles, selected apps and devices, output rules with device names and IDs, keyboard or mouse bindings, paths to any custom shortcut sounds and other preferences. |
 | `volumes.json` | Windows audio session identifiers, app names, volume levels and timestamps for pending restores. These identifiers may contain local paths. |
 | `WebView2` | The local browser profile used to display the desktop window. |
 
@@ -542,7 +564,8 @@ App icons are read locally from Windows executables and cached in memory.
 cDuck can also read the icon from a local Discord, PTB or Canary
 installation when a running app icon is unavailable. It uses a built-in
 symbol if neither source works. Exported profiles and diagnostic reports
-are separate files in the locations you choose.
+are separate files in the locations you choose. Neither includes custom
+shortcut sounds or their paths.
 
 Keep settings and volume history private. To remove cDuck, disable
 **Start with Windows**, save and choose **Quit cDuck** to restore volumes.

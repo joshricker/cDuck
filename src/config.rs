@@ -34,6 +34,8 @@ pub struct Settings {
     #[serde(default)]
     pub sound_style: SoundStyle,
     #[serde(default)]
+    pub custom_sounds: CustomSounds,
+    #[serde(default)]
     pub light_theme: bool,
     #[serde(default)]
     pub accent: Accent,
@@ -163,6 +165,25 @@ pub enum SoundStyle {
     Switch,
     Drop,
     Original,
+    Custom,
+}
+
+// These paths are desktop preferences. They never travel with a Profile.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomSounds {
+    pub on: Option<PathBuf>,
+    pub off: Option<PathBuf>,
+}
+
+impl CustomSounds {
+    pub fn path(&self, enabled: bool) -> Option<&Path> {
+        if enabled {
+            self.on.as_deref()
+        } else {
+            self.off.as_deref()
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -265,6 +286,7 @@ impl Default for Settings {
             toggle_key: shortcut::default_key(),
             toggle_sounds: default_toggle_sounds(),
             sound_style: SoundStyle::default(),
+            custom_sounds: CustomSounds::default(),
             light_theme: false,
             accent: Accent::default(),
             show_indicator: false,
@@ -744,14 +766,18 @@ mod tests {
         assert_eq!(defaults.sound_style, SoundStyle::Glass);
         let mut legacy = serde_json::to_value(&defaults).unwrap();
         legacy.as_object_mut().unwrap().remove("soundStyle");
+        legacy.as_object_mut().unwrap().remove("customSounds");
         legacy["toggleSounds"] = false.into();
         legacy["toggleKey"]["key"] = b'K'.into();
         let upgraded: Settings = serde_json::from_value(legacy).unwrap();
         assert_eq!(upgraded.sound_style, SoundStyle::Glass);
+        assert_eq!(upgraded.custom_sounds, CustomSounds::default());
         assert!(!upgraded.toggle_sounds);
         assert_eq!(upgraded.toggle_key.key, b'K');
-        for style in ["glass", "spark", "switch", "drop", "original"] {
+        for style in ["glass", "spark", "switch", "drop", "original", "custom"] {
             let mut updated = serde_json::to_value(&upgraded).unwrap();
+            updated["customSounds"]["on"] = r"C:\Sounds\Chime ①.mp3".into();
+            updated["customSounds"]["off"] = r"C:\Sounds\Chime ②.ogg".into();
             updated["soundStyle"] = style.into();
             let saved: Settings = serde_json::from_value(updated.clone()).unwrap();
             assert_eq!(serde_json::to_value(saved).unwrap(), updated);
@@ -799,6 +825,7 @@ mod tests {
         settings.toggle_key.key = b'M';
         settings.toggle_sounds = false;
         settings.sound_style = SoundStyle::Switch;
+        settings.custom_sounds.on = Some(r"C:\Sounds\soft.wav".into());
         settings.output_switching = true;
         settings.output_rules = vec![
             OutputRule {

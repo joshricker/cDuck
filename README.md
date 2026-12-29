@@ -23,7 +23,8 @@ using v0.9.5? Open **Updates** in cDuck to upgrade and keep your profiles.
 Apex Rally from 100% to 20% and Pulse Music from 60% to 12%.*
 
 **In development for v0.9.9** · [Customize the on-screen indicator](docs/GUIDE.md#customize-the-indicator)
-with a smaller layout, a transparent background and your choice of screen position.
+or [choose your own shortcut sounds](docs/GUIDE.md#custom-shortcut-sounds)
+for turning ducking on and off.
 
 ## New in v0.9.8
 

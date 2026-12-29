@@ -5,16 +5,11 @@
 use crate::config::{MAX_PROFILE_NAME, MAX_PROFILES, Profile, Settings};
 use serde::{Deserialize, Serialize};
 use std::{
-    ffi::OsString,
     fs::{self, File},
     io::{Read, Write},
-    os::windows::ffi::OsStringExt,
-    path::{Path, PathBuf},
+    path::Path,
 };
-use windows::{
-    Win32::{Foundation::HWND, UI::Controls::Dialogs::*},
-    core::{PWSTR, w},
-};
+use windows::Win32::Foundation::HWND;
 
 const FORMAT: &str = "cDuck-profile";
 const VERSION: u32 = 1;
@@ -37,64 +32,6 @@ fn suggested_name(profile: &Profile) -> String {
         .name
         .replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "_");
     format!("cDuck-{}.json", safe.trim())
-}
-
-fn choose(owner: HWND, save_as: Option<&str>) -> Result<Option<PathBuf>, String> {
-    let mut name = [0u16; 32768];
-    if let Some(suggested) = save_as {
-        for (dest, c) in name.iter_mut().zip(suggested.encode_utf16()) {
-            *dest = c;
-        }
-    }
-    let mut dialog = OPENFILENAMEW {
-        lStructSize: size_of::<OPENFILENAMEW>() as u32,
-        hwndOwner: owner,
-        lpstrFilter: w!("cDuck profiles (*.json)\0*.json\0"),
-        lpstrTitle: if save_as.is_some() {
-            w!("Export cDuck profile")
-        } else {
-            w!("Import cDuck profile")
-        },
-        lpstrDefExt: w!("json"),
-        lpstrFile: PWSTR(name.as_mut_ptr()),
-        nMaxFile: name.len() as u32,
-        Flags: OFN_NOCHANGEDIR
-            | OFN_PATHMUSTEXIST
-            | OFN_DONTADDTORECENT
-            | OFN_EXPLORER
-            | OFN_HIDEREADONLY
-            | if save_as.is_some() {
-                OFN_OVERWRITEPROMPT
-            } else {
-                OFN_FILEMUSTEXIST
-            },
-        ..Default::default()
-    };
-    // SAFETY: This is a synchronous modal dialog on the owner thread. All
-    // strings and its bounded file buffer remain live until the call returns.
-    unsafe {
-        let ok = if save_as.is_some() {
-            GetSaveFileNameW(&mut dialog)
-        } else {
-            GetOpenFileNameW(&mut dialog)
-        };
-        if !ok.as_bool() {
-            return if CommDlgExtendedError().0 == 0 {
-                Ok(None)
-            } else {
-                Err("Windows could not open the profile file picker.".into())
-            };
-        }
-    }
-    let end = name.iter().position(|n| *n == 0).unwrap_or(0);
-    let path = PathBuf::from(OsString::from_wide(&name[..end]));
-    if !path
-        .extension()
-        .is_some_and(|s| s.eq_ignore_ascii_case("json"))
-    {
-        return Err("Choose a file ending in .json.".into());
-    }
-    Ok(Some(path))
 }
 
 fn validate(profile: &Profile) -> Result<(), String> {
@@ -178,7 +115,7 @@ fn write_profile(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// Returns false when the user cancels.
 pub fn export(owner: HWND, profile: &Profile) -> Result<bool, String> {
     let bytes = encode(profile)?;
-    let Some(path) = choose(owner, Some(&suggested_name(profile)))? else {
+    let Some(path) = crate::file_dialog::profile(owner, Some(&suggested_name(profile)))? else {
         return Ok(false);
     };
     write_profile(&path, &bytes)?;
@@ -207,7 +144,7 @@ pub fn import(owner: HWND, settings: &Settings) -> Result<Option<Profile>, Strin
     if settings.profiles.len() >= MAX_PROFILES {
         return Err(FULL.into());
     }
-    let Some(path) = choose(owner, None)? else {
+    let Some(path) = crate::file_dialog::profile(owner, None)? else {
         return Ok(None);
     };
     let mut profile = read_profile(&path)?;
@@ -283,6 +220,10 @@ mod tests {
             light_theme: true,
             updates: UpdateMode::Manual,
             sound_style: SoundStyle::Original,
+            custom_sounds: crate::config::CustomSounds {
+                on: Some(r"C:\Private\bell.wav".into()),
+                off: Some(r"C:\Private\chime.ogg".into()),
+            },
             toggle_sounds: false,
             output_switching: true,
             output_rules: vec![OutputRule {
@@ -296,6 +237,9 @@ mod tests {
         };
         let exported = String::from_utf8(encode(current.profile()).unwrap()).unwrap();
         assert!(!exported.contains("outputRules"));
+        assert!(!exported.contains("customSounds"));
+        assert!(!exported.contains("bell.wav"));
+        assert!(!exported.contains("chime.ogg"));
         assert!(!exported.contains("outputSwitching"));
         assert!(!exported.contains("\"role\""));
         assert!(!exported.contains("private-device"));

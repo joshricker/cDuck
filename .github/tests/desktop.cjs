@@ -17,6 +17,8 @@ execFileSync(exe, ['--settings'], {
 const settings = JSON.parse(readFileSync(join(temp, 'settings.json'), 'utf8'));
 assert.equal(settings.accent, 'gold');
 assert.equal(settings.showIndicator, false);
+assert.equal(settings.soundStyle, 'glass');
+assert.deepEqual(settings.customSounds, {on: null, off: null});
 
 // Load the desktop scripts in page order with only the IDs from the actual HTML.
 // Capture messages so no audio, startup shortcuts or real preferences change.
