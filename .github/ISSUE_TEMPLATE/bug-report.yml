@@ -6,7 +6,7 @@ body:
       value: |
         Thanks for helping improve cDuck. A short description is enough.
         Please leave out usernames, device IDs, logs, and screenshots of private conversations.
-        In v0.8.0 or later you can use Diagnostics → Export report. Review the text before sharing anything here.
+        If you attach a report from Diagnostics → Export report, review the text before sharing it here.
   - type: textarea
     id: behavior
     attributes:
@@ -18,7 +18,7 @@ body:
     id: steps
     attributes:
       label: How can we reproduce it?
-      description: Mention the apps involved, what should trigger ducking, and what the meters showed if you noticed.
+      description: Mention the apps, the trigger and what the meters showed. If it happened after waking the PC or switching outputs, include that step.
       placeholder: |
         1. Play music and join a Discord call.
         2. Use All except triggers with Discord as a trigger.

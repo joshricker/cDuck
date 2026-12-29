@@ -11,7 +11,7 @@ body:
     attributes:
       label: What would you like to do?
       description: Describe when you would use this and what gets in the way today.
-      placeholder: I switch between a headset and speakers and have to change my profile by hand each time.
+      placeholder: I keep my game map in the lower right corner, where the ducking indicator appears.
     validations:
       required: true
   - type: textarea
@@ -19,4 +19,4 @@ body:
     attributes:
       label: How would you like cDuck to handle it?
       description: If you have a particular control or setting in mind, describe it here.
-      placeholder: Let me choose a profile for each Windows playback device and switch profiles automatically.
+      placeholder: Let me choose which corner of the screen the indicator uses.

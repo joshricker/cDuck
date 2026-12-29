@@ -1,87 +1,105 @@
 # cDuck user guide
 
-A **trigger** tells cDuck when to turn the volume down. A **target** is an
-app that gets quieter. For example, make Discord and your mic the triggers
-and a game the target. Either side of the conversation will lower the game.
+cDuck lowers the volume of games and music during a conversation and
+brings each app back to its own level afterward. A **trigger** tells
+cDuck when to lower the volume. A **target** is an app that gets quieter.
+With Discord and your microphone as triggers and a game as the target,
+either side of the conversation can lower the game.
 
-[First call](#get-started) · [Discord](#discord-audio-isolation) ·
-[Microphone](#if-the-microphone-stays-silent) · [Push to talk](#use-push-to-talk) ·
-[Settings](#settings) · [Shortcut and sounds](#ducking-shortcut-and-sounds) · [Profiles](#profiles-triggers-and-targets) · [Volume](#volume-and-timing) ·
-[Recovery](#volume-recovery) · [Output devices](#output-devices) · [Window and tray](#window-and-tray) ·
-[Diagnostics](#live-diagnostics) · [Startup](#start-with-windows) · [Updates](#updates) ·
-[Privacy](#privacy-and-local-data)
+| I want to… | Go to |
+| --- | --- |
+| Set up a call | [Get started](#get-started) · [Meters](#read-the-meters) · [Discord](#discord-audio-isolation) · [Microphone](#if-the-microphone-stays-silent) · [Push to talk](#use-push-to-talk) |
+| Tune my mix | [Profiles and apps](#profiles-triggers-and-targets) · [Timing](#volume-and-timing) · [Output devices](#output-devices) · [Profile sharing](#transfer-a-profile) |
+| Customize cDuck | [Window and tray](#window-and-tray) · [Settings](#settings) · [Shortcut and sounds](#ducking-shortcut-and-sounds) · [Startup](#start-with-windows) |
+| Check a problem | [Diagnostics](#live-diagnostics) · [Recovery](#volume-recovery) · [Troubleshooting](#troubleshooting) |
+| Manage my copy | [Updates](#updates) · [Manual upgrade](#updating-from-an-earlier-version) · [Privacy and local data](#privacy-and-local-data) |
 
 ## Get started
 
-Screenshots show v0.9.5 with sample apps and devices. Features marked
-v0.9.6 and v0.9.8 are in development. If you're coming
-from v0.7.x, [update manually](#updating-from-an-earlier-version) this time.
-
-Starting in v0.9.0, quick setup lets you choose Discord and
-microphone triggers, set a reduction and decide whether to lower all other
-apps. Choose **Use defaults** to skip it. If you already have a settings
-file, cDuck opens your saved profile directly.
+cDuck runs as a standalone Windows x64 executable. It uses the
+[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+The screenshots in this guide show v0.9.8 with sample apps and devices.
 
 1. Download the ZIP ending in **-windows-x64.zip** from the
    [latest release](https://github.com/joshricker/cDuck/releases/latest).
-   Extract it to a folder you plan to keep. Open **cDuck.exe**
-   on the PC where you play games and take calls. The executable is unsigned
-   and uses the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-2. Play music or start a game. In **Targets**, choose **All except triggers**
-   to lower everything except your voice apps and exclusions. To lower just
-   one game, choose **Selected apps** and click **Add target**.
-3. Click **Preview for 2s** to hear the effect. The default 80% reduction
+   Extract it to a folder you plan to keep and open **cDuck.exe** on the
+   PC where you take calls. The executable is unsigned.
+2. In **Quick setup**, choose **Use defaults** for Discord and your Windows
+   communications mic, or **Next** to adjust the mix. If you already
+   have a settings file, cDuck opens your saved profile.
+3. Play music or start a game. **All except triggers** lowers other apps
+   automatically, respecting your exclusions. To lower just one game,
+   choose **Selected apps → Add target** and pick the game.
+4. Click **Preview for 2s** to hear the effect. The default 80% reduction
    takes an app at 100% volume to 20%, or an app at 80% to 16%. Preview
    works even when ducking is paused.
-4. Join a call. Under **Triggers**, watch the Discord and microphone meters.
+5. Join a call. Under **Triggers**, watch the Discord and microphone meters.
    Drag each threshold marker above background noise and below normal
    speech. Either trigger can lower the other apps.
 
-**Ducking starts on.** The default shortcut to pause or resume is **Ctrl+Shift+D**. Closing
-the window sends cDuck to the system tray by default. Click the tray icon to
-reopen it. To exit, choose **Quit cDuck** from the tray menu or Settings.
+**Ducking starts on** unless an [output device rule](#output-devices)
+pauses it. Press **Ctrl+Shift+D** to pause or resume. A manual pause
+lasts until you resume, a device rule enables ducking or you restart
+cDuck. If you use a [push-to-talk key](#use-push-to-talk), you can match
+that key in cDuck and switch off the mic trigger.
 
 ## Window and tray
 
-In v0.9.0, click **Compact window** beside the gear to keep just the trigger
-meters and ducking controls in view. Use **Expand window** to bring the
-targets and timing controls back. The compact layout lasts until you expand
-or quit. For lighter colors, turn on **Light theme** in Settings and save.
+Click **Compact window** beside the gear to keep the trigger meters and
+ducking controls in view. **Expand window** brings back the targets and
+timing controls. The full window can shrink to 640×480 and compact mode to
+350×240. cDuck adjusts the window to the current display when you open or
+expand it or change display scaling.
 
-<img src="images/compact.png" width="430" alt="Compact window in the light theme with Discord and microphone meters">
+<img src="images/compact.png" width="430" alt="Compact light window with the Blue accent, Discord above its threshold and the microphone below it">
 
-Right-click the tray icon and open **Profiles** to switch without bringing
-up the window. A check mark identifies the current profile. The regular
-duck means listening, a green down arrow indicates ducking or a preview,
-and a grey duck with pause bars means ducking is off. Hover for the status
-and profile name. In v0.9.8, the tooltip also shows the current reduction
-and the trigger or phase, such as **Push to talk**, **Hold** or **Fade back**.
+**Send to tray** hides the window while ducking keeps working. Closing
+the window does the same by default. Click the tray icon to reopen it.
+Right-click to pause or enable ducking, switch **Profiles**, check for
+updates or **Quit cDuck**. A check mark identifies the current profile.
 
-In v0.9.8, you can turn on **Settings → Show on-screen ducking indicator**.
-Try **Preview for 2s** after saving. A small panel appears near the bottom
-right of the active display, even when cDuck is in the tray. It lets
-clicks through and disappears when the volume returns. The panel may be
-visible in screen shares and may be hidden by exclusive full-screen games.
-Leave it off (the default) to keep trigger names off your desktop.
+| Tray icon | What it means |
+| --- | --- |
+| Regular duck | Listening for triggers |
+| Green down arrow | Ducking or running a preview |
+| Grey duck with pause bars | Ducking is off |
+
+Hover over the icon to see the active profile and status. While ducking,
+the tooltip also shows the current reduction and the trigger or phase,
+such as **Push to talk**, **Hold** or **Fade back**.
+
+For a visible cue while you play, turn on **Settings → Show on-screen
+ducking indicator**, click **Save** and try **Preview for 2s**.
+
+<img src="images/indicator.png" width="256" alt="On-screen indicator showing Discord triggering an 80% reduction">
+
+The indicator shows the trigger and current reduction near the bottom
+right of the active display, even when cDuck is in the tray. Clicks pass
+through to the app beneath it.
+The panel disappears when the fade ends. It can show trigger names in a
+screen share, and some exclusive full-screen games can hide it.
+The indicator is off by default.
 
 When ducking starts, the duck in the window briefly dips. It stays still
 when reduced motion is enabled. cDuck uses icons from running apps when
 available and built-in symbols for apps without an accessible icon.
 
-Starting in v0.9.6, **Start minimized** runs the audio controller without
-opening WebView2. The tray menu and hotkeys remain available. After you
-send the window to the tray, cDuck waits 10 seconds before releasing the
-interface. It keeps an open dialog or pending Undo in memory. Opening the
-window again can take a moment.
+To save memory, **Start minimized** leaves the window unloaded until you
+open it. After 10 seconds in the tray, cDuck can unload the window again
+if no dialog or **Undo** is open. Reopening it can take a moment.
+The tray controls, shortcuts and audio rules stay active throughout.
 
 ## Read the meters
 
 If the room noise reaches −50 dB and your voice reaches −25 dB, try a
-threshold of −38 dB. Drag the yellow marker right if background noise
+threshold of −38 dB. Drag the threshold marker right if background noise
 triggers ducking, or left if cDuck misses the start of a sentence.
 
 The bars show the loudest sampled peak in roughly the last 100 milliseconds.
 The scale runs from −80 to 0 dBFS. A value closer to zero means louder audio.
+The trigger meter includes **Detection gain**. To see the level after
+**Smoothing**, open **Diagnostics → Triggers**.
+
 **Silent** means the peak is at or below the display range. **N/A** means the
 meter couldn't provide a reading. **Idle** means no session for that app is
 currently active. For apps with several sessions the target row shows the
@@ -149,10 +167,11 @@ metering for that trigger. Closing to the tray keeps it running.
 
 ## Use push to talk
 
-1. Under **Triggers**, click **Push to talk** and then **Set key**.
-2. Press and release the key you use in Discord. You can include Ctrl, Shift
-   or Alt, use a single left or right modifier, or select **Middle mouse**,
-   **Mouse 4** or **Mouse 5**. Click **Save**.
+1. Under **Triggers**, click **Push to talk**.
+2. For a keyboard binding, click **Set key** or **Change key** and press
+   and release the key you use in Discord. You can include Ctrl, Shift or
+   Alt. A single left or right modifier also works. For a mouse binding, select
+   **Middle mouse**, **Mouse 4** or **Mouse 5**. Click **Save**.
 3. Hold your key with **Ducking** on. Look for **Held** beside the
    binding. The key works while a game is in focus or cDuck is in the tray.
 
@@ -179,21 +198,31 @@ apps and does not change your Discord settings or control your microphone.
 
 ## Settings
 
-Click the gear in the main window. In v0.9.5 the wider **Settings**
-window puts startup, tray and theme options on the left and the shortcut
-and sound previews on the right. **Software updates** and **Output
-devices** span the full width below them. These settings apply across
-profiles. Click **Save** to apply changes or **Cancel** to discard them.
+Click the gear in the main window. These settings apply across profiles.
+On a small display, scroll within **Settings** to find all the controls.
 
-In v0.9.8, **Accent color** offers Gold (the default), Mint, Blue, Violet
-and Rose. Try them with either theme. The window previews your changes
-immediately. **Cancel** also restores the previous colors.
+- **Window and startup** controls sign-in, tray behavior, the on-screen
+  indicator and colors. **Close to system tray** is on by default.
+  Enable **Minimize to system tray** to hide the taskbar button when you
+  minimize cDuck.
+- **Light theme** and **Accent color** preview changes immediately.
+  Try Gold (the default), Mint, Blue, Violet or Rose with either theme.
+- **Toggle ducking shortcut** lets you change the global key and try the
+  [shortcut sounds](#ducking-shortcut-and-sounds).
+- **Software updates** controls [automatic checks and downloads](#updates).
+  Expand **Output devices** to [set rules for your speakers and headset](#output-devices).
 
-![Settings in the light theme with Ctrl+Shift+D, Glass sound previews and the update mode visible](images/settings.png)
+Click **Save** to apply your choices. **Cancel** discards changes and
+restores the previous colors.
+
+![Settings with the Violet accent, on-screen indicator enabled, Ctrl+Shift+D shortcut and Glass sound previews](images/settings.png)
 
 ## Ducking shortcut and sounds
 
-Starting in v0.9.1, open **Settings → Toggle ducking shortcut → Change key**.
+The global shortcut pauses or resumes automatic ducking with one press.
+[Push to talk](#use-push-to-talk) lowers the volume while you hold a key.
+To change the global shortcut, open
+**Settings → Toggle ducking shortcut → Change key**.
 Press and release a combination such as **Ctrl+Alt+D**, or a function key
 such as **F9**, then click **Save**. **Esc** cancels key assignment.
 **Reset** selects **Ctrl+Shift+D** again. If the shortcut is off, you
@@ -205,11 +234,11 @@ it for push to talk, choose a different one. Your previous setting stays
 in place. When importing a profile with a conflicting push-to-talk key,
 change or disable the ducking shortcut first.
 
-**Shortcut sounds** starts on. In v0.9.2, open **Settings → Toggle ducking
+**Shortcut sounds** starts on. Open **Settings → Toggle ducking
 shortcut → Sound style** to choose a pair. **Glass** is the default, with a
 clear ping and a short ringing tail. Try **Spark** for brighter chirps,
 **Switch** for crisp clicks, **Drop** for rounded pops or **Original** for
-the v0.9.1 sounds.
+the first cDuck sounds.
 
 Use the play buttons to hear both cues without changing your mix, even
 when shortcut sounds are muted. Click **Save** to use that style across
@@ -224,8 +253,9 @@ silent. To keep the keyboard shortcut without the sounds, switch off
 
 ## Output devices
 
-Starting in v0.9.3, cDuck can follow the **default Windows playback
-device**. Automatic switching is off by default, including after upgrades.
+cDuck can follow the **default Windows playback device**. Automatic
+switching is off by default. If you've already set up rules, updating
+cDuck keeps your choices.
 
 1. Open **Settings → Output devices** and turn on **Automatic switching**.
 2. Set your speakers to **Pause ducking**.
@@ -233,8 +263,8 @@ device**. Automatic switching is off by default, including after upgrades.
    or choose **Enable with Gaming** if you have a profile named Gaming.
 4. Click **Save**. Switch the default output in Windows to try both rules.
 
-If the names are confusing, v0.9.4 adds **Assign speakers and headset**.
-This step is optional. You can leave working rules as they are.
+If Windows labels your speakers as a headset or gives both devices the
+same name, you can assign the two outputs yourself. This is optional.
 
 1. Open **Assign speakers and headset** with **Automatic switching** on.
 2. Select your speakers as the Windows output. When cDuck shows the new
@@ -283,16 +313,18 @@ Each profile has its own triggers, target mode, exclusions and response curve.
   In **All except triggers**, a removed app can be ducked again. Use its
   switch instead to pause detection and keep it protected.
 - **Targets** can have individual minimum and maximum mixer levels while
-  ducked. The floor never turns up a quiet app. An optional target threshold
-  delays the change until that app makes sound above the chosen level.
+  ducked. The minimum never turns up a quiet app. In a target's settings,
+  move **Only duck above** to the right to wait for that app to make sound
+  above the chosen level. Move it all the way left to disable the threshold.
+  Use **Add to exclusions** to protect an app in both target modes.
 - **Ducking response** controls how far and how quickly levels move. Choose
   **Advanced** for a smooth, linear or fast fade and a trigger delay that
   helps filter out brief sounds.
 
 ## Transfer a profile
 
-Starting in v0.9.0, select the profile you want to share and open the
-profile menu again. Choose **Export active → Save file**. The JSON file
+Select the profile you want to share and open the profile menu again.
+Choose **Export active → Save file**. The JSON file
 contains that profile's rules, timing, app names, specific microphone
 names and identifiers, and any push-to-talk binding. Review these details
 before sharing. Your desktop preferences and volume history stay local.
@@ -306,19 +338,30 @@ mic as soon as you activate the profile.
 
 ## Volume and timing
 
-New profiles reduce other apps by 80% over 100 ms, wait for half a second
-of quiet and restore each app over 750 ms. Existing profiles keep their saved
-reduction. You can set a separate reduction on each trigger. When multiple
-triggers are active, cDuck uses the strongest reduction and keeps the audio
-lowered until all triggers are quiet.
+Use **Ducking response** to tune a profile. Click **Preview for 2s**
+while a target plays audio to try your settings.
+
+| Control | Default | What to adjust |
+| --- | --- | --- |
+| Reduction | 80% | Lower this if the game gets too quiet. At 80%, a game playing at 60% drops to 12%. |
+| Fade down | 100 ms | Shorten this to make room for a voice sooner. |
+| Hold | 500 ms | Increase this if the sound comes back between words. |
+| Fade back | 750 ms | Increase this for a gentler return to the original volume. |
+| Advanced → Trigger delay | 40 ms | Increase this if short clicks start a fade. Push to talk bypasses this delay. |
+| Advanced → Fade curve | Smooth | Try Linear or Fast to change how the volume moves through each fade. |
+
+To lower the game by a different amount when you speak, click the sliders
+on the mic trigger and turn on **Custom reduction**. When multiple
+triggers are active, cDuck uses the strongest reduction. The hold starts
+when all triggers are quiet.
 
 Trigger apps, exclusions, disabled targets and unidentified sessions keep
 their volume in both target modes. In **All except triggers**, cDuck picks up
 new playback apps automatically. The microphone and device master volumes
 stay unchanged.
 
-If you move a mixer slider while ducked, your adjustment wins for that event.
-Exit normally to restore your previous levels.
+If you move a mixer slider while ducked, cDuck keeps your adjustment for
+that event. **Quit cDuck** restores the other affected sessions before exit.
 
 ### What if an app closes while ducked?
 
@@ -335,15 +378,18 @@ Windows session or a single matching replacement with the expected level.
 If several sessions could match, cDuck leaves that level alone until it can
 identify the match. A different slider value takes priority.
 
-Starting in v0.9.6, cDuck records each planned volume change before applying
-it. If cDuck or Windows stops mid-fade, reopen cDuck and play audio from the
+cDuck records each planned mixer change before applying it. When Windows
+signals sleep or shutdown, cDuck tries to restore active sessions. On
+wake it checks for connected devices and apps again.
+
+If cDuck or Windows stops mid-fade, reopen cDuck and play audio from the
 affected app. Check **Targets → Volume recovery**. If you moved a slider
 or changed outputs, check the level in Windows Volume mixer too. Recovery
 depends on Windows returning a matching session and an intact recovery file.
 
 ## Volume recovery
 
-In v0.9.0, open **Targets → Volume recovery**. The count includes sessions
+Open **Targets → Volume recovery**. The count includes sessions
 being ducked now and sessions waiting to come back. Check the app, output
 and original volume before choosing **Restore**. That session returns to
 its original volume immediately and stays there for the rest of this duck.
@@ -359,7 +405,7 @@ takes priority.
 
 ## Live diagnostics
 
-In v0.8.0 or later, click **Diagnostics** in the top bar. The banner shows
+Click **Diagnostics** (the pulse icon) in the top bar. The banner shows
 what's lowering your volume and by how much. Try **Clear history**, play a
 game during a quiet call, then have a friend speak. Watch which trigger fires.
 
@@ -386,7 +432,8 @@ of the live view can show names that the report omits.
 2. Click the gear in the upper right, turn on **Start with Windows** and
    click **Save**. This option is off by default.
 3. For a quiet launch, also turn on **Start minimized**. cDuck will appear
-   in the system tray with ducking enabled.
+   in the system tray. Any rule for the default playback device applies
+   at launch.
 
 cDuck adds a shortcut to the
 [Startup folder for your Windows account](https://support.microsoft.com/en-us/windows/experience/startup-boot/configure-startup-applications-in-windows).
@@ -397,7 +444,7 @@ the shortcut. If Windows has disabled the startup entry, check
 
 ## Updates
 
-Starting with v0.8.0, the desktop app checks GitHub for a newer stable release
+By default, the desktop app checks GitHub for a newer stable release
 about 15 seconds after launch and every 24 hours while running. Open
 **Settings → Software updates** to change the behavior for all profiles.
 Keep **Check automatically** for notifications, choose **Check and download**
@@ -405,12 +452,13 @@ to prepare verified updates in the background, or choose **Manual only**
 to stop automatic checks. Click **Save**.
 
 1. Open **Updates** in the bottom bar or tray menu. Choose **Check now**
-   for a manual check. A new version appears in the menu when available.
+   or **Check again** for a manual check. When an update is available,
+   the menu shows its version.
 2. Choose **Download update** if needed. cDuck checks the size and SHA-256 checksum
    against GitHub's release information. Windows builds are unsigned.
 3. When you're ready to interrupt ducking, choose **Install and restart**.
    cDuck restores volumes on exit and keeps your settings and profiles.
-   You can close the dialog and continue using cDuck. Quitting before
+   To keep using cDuck, choose **Later** instead. Quitting before
    installation discards the download.
 
 The updater replaces only **cDuck.exe** in its current folder. It keeps
@@ -422,12 +470,15 @@ copy of the bundled documentation and notices, use the full ZIP.
 
 ## Updating from an earlier version
 
-Use these steps for v0.7.x or any manual update.
+From v0.8.0 or later, you can [update inside cDuck](#updates). Use the
+following steps for v0.7.x or any manual update.
 
 1. Choose **Quit cDuck** before replacing the old files. Opening a second
    copy brings the running version back to the front.
-2. Build or extract the new version and run **cDuck.exe**. The title bar shows the
-   version. Your profiles and shortcuts stay saved. If you moved cDuck and
+2. Extract the **-windows-x64.zip** from the
+   [latest release](https://github.com/joshricker/cDuck/releases/latest)
+   and run **cDuck.exe**. The title bar shows the version.
+   Your profiles and shortcuts stay saved. If you moved cDuck and
    use **Start with Windows**, open Settings and click **Save** to update
    the startup shortcut.
 3. Existing Discord triggers keep their previous setting. If game sounds
@@ -457,19 +508,23 @@ By default cDuck stores its data in `%APPDATA%\cDuck`.
 | `WebView2` | The local browser profile used to display the desktop window. |
 
 App icons are read locally from Windows executables and cached in memory.
-In v0.9.8, cDuck can also read the icon from a local Discord, PTB or
-Canary installation when a running app icon is unavailable. It uses a
-built-in symbol if neither source works. Exported profiles are separate
-files in the location you choose.
-Keep settings and volume history private. To remove cDuck, disable **Start with Windows**,
-save and choose **Quit cDuck** to restore volumes. You can then delete
-the files you extracted and, if you want to discard your profiles and any pending
-volume restores, its data folder.
+cDuck can also read the icon from a local Discord, PTB or Canary
+installation when a running app icon is unavailable. It uses a built-in
+symbol if neither source works. Exported profiles and diagnostic reports
+are separate files in the locations you choose.
+
+Keep settings and volume history private. To remove cDuck, disable
+**Start with Windows**, save and choose **Quit cDuck** to restore volumes.
+You can then delete the files you extracted. Delete the data folder only
+if you also want to discard your profiles and pending volume restores.
 
 ## Troubleshooting
 
 | Symptom | What to try |
 | --- | --- |
+| The window won't open | Check the WebView2 Runtime. If cDuck is in the tray, try **Open cDuck** or choose **Quit cDuck** and start it again. |
+| No sound change during Preview | Play a target app and check its row in **Targets**. Check the target mode, exclusions and any **Only duck above** setting. |
+| The on-screen indicator is missing | Enable it in **Settings**, save and try **Preview for 2s** on the Windows desktop. Check the active display. If it only disappears in a game, try borderless windowed mode. |
 | No sound after sleep, hibernation or unplugging a headset | Check the default Windows output and play audio. Open **Diagnostics → Devices** to see whether Windows has made the device available again. Check **Settings → Output devices** if your profile changed. |
 | The Discord or mic meter is stuck | Check **Diagnostics → Triggers**. Rejoin the call or [check the selected mic](#if-the-microphone-stays-silent). |
 | Volume recovery is unavailable | Check free space and write access to the [data folder](#privacy-and-local-data). Quit cDuck and back up `volumes.json` before repairing it. Check any affected sliders in Windows Volume mixer. |

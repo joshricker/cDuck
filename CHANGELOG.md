@@ -1,6 +1,13 @@
 # cDuck changelog
 
-## 0.9.8 (unreleased)
+## 0.9.8
+
+This release includes the reliability improvements from the v0.9.6
+development build. If you're using v0.9.5, choose **Updates** in cDuck
+or [download the Windows ZIP](https://github.com/joshricker/cDuck/releases/tag/v0.9.8).
+Your profiles and shortcuts carry over.
+
+### Window and tray
 
 - Choose Gold, Mint, Blue, Violet or Rose in Settings. Preview an accent
   and theme together, then save them or cancel to keep your old colors.
@@ -13,17 +20,17 @@
   when you open it, expand from compact mode or change display scaling.
   Settings and diagnostics also adapt to narrower windows.
 
-## 0.9.6 (unreleased)
+### Background operation and volume recovery
 
 - Starting minimized leaves WebView2 unloaded until you open the window.
   After 10 seconds in the tray, cDuck can release the window's browser
   when no dialog or Undo is open. Trigger monitoring and tray controls
   keep working.
-- cDuck restores volumes on a Windows sleep or shutdown request, then
+- cDuck tries to restore volumes when Windows requests sleep or shutdown, then
   rediscovers microphones, apps and outputs on resume. A long gap in
   audio processing also prompts a fresh scan.
-- A fade now saves recovery information before changing the Windows
-  mixer. After an unexpected exit, restart cDuck to recover matching
+- cDuck saves recovery information before changing the Windows mixer
+  during a fade. After an unexpected exit, restart cDuck to recover matching
   sessions. Manual slider changes still take priority.
 - Added troubleshooting steps for device, settings and volume errors,
   plus automatic Windows build and test checks on GitHub.

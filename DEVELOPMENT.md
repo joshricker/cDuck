@@ -1,51 +1,79 @@
 # Building cDuck
 
-Use Windows x64 with [stable Rust](https://rust-lang.org/tools/install/) and the
+Use Windows x64 with [stable Rust](https://rust-lang.org/tools/install/)
+(`x86_64-pc-windows-msvc`) and the
 [C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 with the **Desktop development with C++** workload. The desktop window uses
 the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-Clone the repository or extract a source ZIP. Open the project folder in
-PowerShell or in VS Code's terminal and run
+Clone the repository or extract the release's **-source.zip**. In the
+folder containing `Cargo.toml`, open PowerShell and start a debug build.
 
 ```powershell
 cargo run --locked
 ```
 
-Cargo downloads dependencies on the first build. To run cDuck without a
-terminal, quit cDuck from its tray menu and run `cargo build --release --locked`.
-Open `target\release\cDuck.exe` or copy it to a permanent folder before
-turning on [Start with Windows](docs/GUIDE.md#start-with-windows).
-The executable embeds the window, artwork and tray icon.
+Cargo downloads missing dependencies on the first build. Choose
+**Quit cDuck** in the tray before rebuilding or testing a second copy. Closing
+the window normally keeps the controller running. For the standalone
+executable with the C runtime linked in, see
+[Packaging for Windows x64](#packaging-for-windows-x64).
+
+## Console and profiles
 
 | Command | Result |
 | --- | --- |
-| `cargo run` | Open the desktop window |
-| `cargo run -- --once` | One text snapshot, then exit |
-| `cargo run -- --watch` | Continuous output even when using a pipe |
-| `cargo run -- --settings` | Create a settings file if needed and print its location |
-| `cargo run -- --duck` | Start ducking in an interactive terminal. Press Q to restore and exit |
-| `cargo build --release --locked` | Build `target\release\cDuck.exe` for Windows |
-| `.\tools\package.ps1` | Build the Windows x64 ZIP, its matching source ZIP and checksums in `target` |
+| `cargo run --locked` | Open the desktop window |
+| `cargo run --locked -- --help` | Show the version and command-line options |
+| `cargo run --locked -- --once` | Print one read-only snapshot with source IDs |
+| `cargo run --locked -- --watch` | Show read-only levels continuously, including when piped |
+| `cargo run --locked -- --settings` | Create settings if needed and print the file path |
+| `cargo run --locked -- --duck` | Control real playback levels in an interactive terminal |
+| `cargo build --locked --release` | Build `target\release\cDuck.exe` for local use |
 
 For the interactive console, press **Q** or **Esc** to exit and use the
-**Up** and **Down** arrows to scroll. Quit the desktop app before using
-`--duck`. Only one controller runs per Windows session.
+**Up** and **Down** arrows to scroll. Only one controller runs per Windows
+session. Run cDuck in the session that owns the audio devices. Read-only
+commands use Windows meters even when the desktop profile uses isolated
+app audio or direct mic metering.
+
+The default profile watches Discord and the Windows communications
+microphone. Both triggers use a −38 dBFS threshold, 40 ms confirmation,
+30 ms smoothing and no extra gain. Discord isolation starts on. To edit
+a profile by hand, quit cDuck and run the `--settings` command above. Edit the file, then
+restart cDuck. Use the IDs from `--once` for other apps or a specific
+microphone. `input:default` follows the communications microphone.
+
+To try a fresh profile, open a separate PowerShell session in the project
+folder. Set a new data directory before launching the app.
+
+```powershell
+$env:CDUCK_DATA_DIR = Join-Path $env:TEMP ("cDuck-" + [guid]::NewGuid())
+cargo run --locked
+```
+
+This keeps settings and volume history separate from `%APPDATA%\cDuck`.
+Ducking still affects real audio sessions. Quit cDuck and close the
+test terminal to return to your normal settings.
 
 ## Packaging for Windows x64
 
-The **Windows checks** workflow runs on pushes and pull requests. It
-checks formatting, tests, Clippy and the release build, links the
-portable executable, then checks the version and exercises the UI
-against temporary settings. It never publishes a release. Run the
-desktop check locally with `node .github/tests/desktop.cjs target/release/cDuck.exe`
-after building in a Git checkout.
+Use PowerShell 7 on a Windows x64 MSVC host. If you installed a minimal
+toolchain, run `rustup component add rust-docs` first for the Rust library
+notices. After [running the checks](#checks), package the tested files.
 
-Run `.\tools\package.ps1` in PowerShell 7 on a Windows x64 MSVC host.
-Packaging includes the Rust toolchain's standard library notices. If you
-installed a minimal toolchain, run `rustup component add rust-docs` first. Use
-`-OutputDirectory target\preview` to keep a local build separate from
-previously packaged files. Distribute both ZIPs together for each version.
-Both include the unmodified GNU GPL v3 text and the
+```powershell
+.\tools\package.ps1 -OutputDirectory target\preview
+```
+
+The script links the C runtime statically, remaps local build paths and
+checks the executable version. The app embeds its interface and artwork
+and uses the installed WebView2 Runtime. No installer is needed. Extract
+the Windows ZIP to a permanent folder before enabling
+[Start with Windows](docs/GUIDE.md#start-with-windows).
+
+The command writes three files to `target\preview`. Omit
+`-OutputDirectory` to use Cargo's target directory. Upload all three to
+the same GitHub release. Both ZIPs include the GNU GPL v3 text and the
 [WebView2 additional permission](WEBVIEW2-EXCEPTION.txt).
 
 - `cDuck-v<version>-windows-x64.zip` contains the app, illustrated guides,
@@ -54,21 +82,24 @@ Both include the unmodified GNU GPL v3 text and the
 - `cDuck-v<version>-source.zip` contains the project files selected by
   `Cargo.toml`, build scripts, this guide and the original Windows dependency
   archives under `crates/`. Each `.crate` is a gzip-compressed tar archive.
-  Extract the source ZIP and run `cargo build --release --locked` in its root
-  to rebuild. Cargo uses its own cache and downloads missing packages.
+  Run `cargo build --locked --release` in the extracted folder to rebuild.
+  Cargo uses its own cache and downloads missing packages. It does not
+  automatically use the bundled archives.
 - `cDuck-v<version>-SHA256SUMS.txt` lists the SHA-256 hash of each ZIP.
-  Upload all three files to the same release. To verify a downloaded ZIP,
-  run `Get-FileHash -Algorithm SHA256` followed by the file path in PowerShell
-  and compare the result with the line for that file.
+  Run `Get-FileHash -Algorithm SHA256 .\target\preview\*.zip` and compare
+  each result with the line for that file.
 
-When bumping the version in `Cargo.toml`, update the source badge in
-`docs/images/version.svg`, its alt text in `README.md` and the changelog.
-Use sample app and device names for screenshots. List any new images in
-`Cargo.toml` so relative links work in both ZIPs.
+When bumping the version in `Cargo.toml`, keep the cDuck entry in
+`Cargo.lock`, the badge in `docs/images/version.svg`, the badge text
+and download link in `README.md`, the user guide, the bug report
+template and the changelog in sync. Use
+sample app and device names for screenshots. List new images in
+`Cargo.toml` and check links in both extracted ZIPs.
 
-The script remaps local build paths and checks the executable version.
-`tools/notices.ps1` reads license
-files from the locked Cargo dependencies. The three WebView2 bindings share
+### Dependency notices
+
+`tools/notices.ps1` reads license files from the locked Cargo dependencies.
+The three WebView2 bindings share
 the [upstream MIT license](https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE)
 in `tools/webview2-rs-LICENSE` because their crates omit the workspace license.
 
@@ -80,20 +111,6 @@ notices file. When updating the loader, compare it to the SDK's
 `build/native/x64/WebView2LoaderStatic.lib`, refresh both notices and
 update the SDK version and SHA-256 in `tools/notices.ps1`.
 
-## Console and profiles
-
-The default profile watches every Discord.exe session and the Windows default
-communications microphone. The status shows which sources cross their thresholds.
-For manual configuration, quit cDuck, use `--settings`
-to create the file, edit it, then restart cDuck. Use the IDs printed by
-`--once` for other apps or a particular microphone. `input:default` follows the
-current communications device. The default trigger requires about 40 ms above
-−38 dBFS, with 30 ms smoothing and no extra gain.
-
-The read-only `--once` and `--watch` commands use ordinary Windows meters
-even when the desktop profile uses isolated app audio or direct mic metering.
-Run cDuck in the Windows session that owns the audio devices.
-
 ## Project files
 
 | File | Purpose |
@@ -102,9 +119,14 @@ Run cDuck in the Windows session that owns the audio devices.
 | `src/desktop.rs` | Hosts the embedded window, tray icon and keyboard shortcut. |
 | `src/shortcut.rs` | Validates the toggle key and registers the Windows shortcut. |
 | `src/desktop/cue.rs` | Generates and plays the selected shortcut sounds locally. |
-| `src/desktop/indicator.rs` | Renders the listening, paused and ducking tray states. |
+| `src/desktop/indicator.rs` | Renders tray states and the tooltip with the active trigger, reduction and profile. |
+| `src/desktop/overlay.rs` | Draws the optional, click-through ducking indicator on the active monitor. |
+| `src/desktop/display.rs` | Fits the desktop window to the display work area as scaling changes. |
+| `src/desktop/power.rs` | Forwards sleep, resume and shutdown notifications to the audio worker. |
 | `src/worker/outputs.rs` | Tracks playback endpoints and applies optional rules on a default output change. |
 | `src/app_icons.rs` | Extracts and caches local app icons off the audio thread. |
+| `src/app_icons/discord.rs` | Looks up the installed Discord, PTB or Canary icon between calls. |
+| `src/push_to_talk.rs` | Checks the selected push-to-talk binding. |
 | `src/profile_io.rs` | Handles profile JSON validation and native file dialogs. |
 | `src/mixer/recovery.rs` | Inspects pending restores and rechecks live volumes before a manual restore. |
 | `src/startup.rs` | Manages the optional per-user sign-in shortcut. |
@@ -122,27 +144,51 @@ Run cDuck in the Windows session that owns the audio devices.
 | `src/config.rs` | Saves and checks settings and profiles. |
 | `src/trigger.rs` | Matches sessions to triggers and checks their levels. |
 | `src/engine.rs` | Applies target rules, hold time and fade curves. |
-| `src/mixer.rs` | Controls and restores individual playback volumes. |
-| `src/display.rs` | Draws the meters and handles keyboard controls. |
+| `src/mixer.rs` | Records pending changes before adjusting playback volumes and restores matching sessions. |
+| `src/mixer/crash.rs` | Tests an interrupted fade with a subprocess and simulated sliders. |
+| `src/display.rs` | Draws the console meters and handles keyboard controls. |
 | `Cargo.toml` | Defines the application, version, and dependencies. |
 | `Cargo.lock` | Records the exact dependency versions used for this build. |
 | `.gitignore` | Keeps generated files in `target/` out of Git. |
 
 ## Checks
 
-Run `cargo test --locked`, `cargo fmt --check` and
-`cargo clippy --locked --all-targets -- -D warnings` for the automated checks.
-With cDuck closed and a Windows playback device available, run the local
-Windows tests separately from the GitHub check.
+Run these commands from the project root. The default tests include an
+abrupt subprocess exit partway through a fade. That test uses real
+recovery files with simulated volume changes.
 
 ```powershell
-cargo test --locked -- --ignored --test-threads=1 isolate_this_silent_process isolated_process_is_shared isolated_windows_session rediscover_after_rejoin worker_publishes_detail worker_recovery_window
+cargo fmt --check
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+cargo build --locked --release
 ```
 
-They use private, silent sessions, simulated push-to-talk input and a test
-process that reconnects and restarts. The isolation tests use only the
-silent test executable and require process loopback support. Check actual
-speech, game playback, the key binding and microphone in a Discord call.
+On pushes, pull requests and manual runs, the **Windows checks** workflow
+runs these commands, links the portable executable and checks its version.
+It also checks UI defaults and controls against temporary settings. It
+never publishes a release. With Node.js installed, repeat the UI check
+from a Git checkout after building.
+
+```powershell
+node .github/tests/desktop.cjs target/release/cDuck.exe
+```
+
+### Windows integration tests
+
+Quit cDuck so the tests can use the audio controller. Run the tests one
+at a time. The first command exercises the worker and process isolation
+without playing audio. The isolation tests require Windows process
+loopback support. The second command needs a default playback device.
+It uses private, silent sessions and simulated push-to-talk input to
+test volume changes, reconnects and a process restart.
+
+```powershell
+cargo test --locked -- --ignored --test-threads=1 isolate_this_silent_process isolated_process_is_shared worker_publishes_detail worker_recovery_window
+cargo test --locked -- --ignored --test-threads=1 isolated_windows_session rediscover_after_rejoin
+```
+
+### Shortcut sounds
 
 With a playback device connected, preview both cues for each **Sound style**
 in Settings. Save a style, preview another, then cancel. Send cDuck to the
@@ -165,20 +211,27 @@ display with a different scale and expand it. Check that the controls
 stay on screen. Try each accent in both themes, cancel and save, then
 reopen Settings to check the saved values.
 
-With the on-screen indicator off, run a preview and check the tray tooltip.
-Enable the indicator and repeat. Verify the panel follows the active
-monitor, passes clicks through, leaves focus alone and disappears on idle.
+With the default Gold accent and **Show on-screen ducking indicator**
+off, click **Preview for 2s**. Check the trigger, reduction and profile in
+the tray tooltip. Enable the indicator and repeat. Verify that it uses the
+saved accent, follows the active monitor, passes clicks through, leaves
+focus alone and disappears on idle.
 Check an installed Discord client's icon before joining a call and again
 after restarting Discord.
 
 ### Tray and power transitions
 
-Start minimized with an isolated settings folder. Check that the tray
-controls work before WebView2 loads. Open the window, send it back to the
-tray and wait at least 10 seconds. Check that reopening restores the
-interface and that a hidden Settings draft is retained. Test sleep and
-hibernation during a fade, then reconnect an output and a microphone.
-Check the original app levels and verify Discord can trigger another fade.
+1. In a test profile, enable **Start minimized**. Quit and reopen cDuck.
+   Check that the tray controls work before WebView2 loads.
+2. Open the window with no dialog or pending Undo. Send it back to the
+   tray and wait at least 10 seconds. Check that cDuck releases its
+   WebView2 processes and a trigger can still lower audio. Reopen the
+   window and check the active profile and icons.
+3. Repeat with an unsaved Settings change. Check that the draft survives
+   and **Cancel** restores the saved appearance.
+4. Test sleep and hibernation during a fade. On resume, check the original
+   app levels, then disconnect and reconnect a headset and microphone.
+   Verify Discord and the microphone can each trigger another fade.
 
 ### Output switching
 
@@ -203,10 +256,14 @@ to check the public release and verify the Windows ZIP in memory. This
 contacts GitHub and never runs the downloaded program. Running **all**
 ignored tests also performs this download.
 
-For each stable release, use a `vX.Y.Z` tag, keep the package script's exact
-`cDuck-vX.Y.Z-windows-x64.zip` filename and upload the matching source and
-checksums. Check that GitHub reports a SHA-256 digest for the ZIP. The
-updater requires that digest and a matching Windows product version.
+For each stable release, tag the tested commit `vX.Y.Z` and keep the
+package script's exact `cDuck-vX.Y.Z-windows-x64.zip` filename. The updater
+checks GitHub's latest stable release, the ZIP size and SHA-256 digest,
+and looks for `cDuck.exe` at the archive root. At install time it checks
+the Windows product version before replacing the running build.
+After publishing, repeat the download test and check that GitHub's digest
+matches the packaged ZIP.
+
 The global `updates` preference defaults to `check`, including on upgrade.
 Use `manual` to opt out or `download` to fetch verified ZIPs in the background.
 Before testing an install, use a disposable app folder and set
