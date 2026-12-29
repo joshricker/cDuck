@@ -508,7 +508,7 @@ fn listen(
                 }
             }
             if visible {
-                requests.scan(&monitor);
+                requests.scan(&monitor, settings.profile());
             }
             scan = Instant::now() + SCAN_PERIOD;
         }
@@ -588,7 +588,7 @@ fn listen(
                 visible = show;
                 monitor.reset_peaks();
                 if visible {
-                    requests.scan(&monitor);
+                    requests.scan(&monitor, settings.profile());
                 }
                 publish = Instant::now();
             }

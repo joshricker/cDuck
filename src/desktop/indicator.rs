@@ -4,6 +4,21 @@
 //! grey duck with pause bars means the controller is switched off.
 use super::ICON;
 
+// Reserve room for the status, separators and terminating NUL in szTip[128].
+fn label(name: &str) -> String {
+    let mut result = String::new();
+    let mut units = 0;
+    for c in name.chars() {
+        units += c.len_utf16();
+        if units > 49 {
+            result.push('…');
+            break;
+        }
+        result.push(if c.is_control() { ' ' } else { c });
+    }
+    result
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Indicator {
     Paused,
@@ -27,6 +42,18 @@ impl Indicator {
             Self::Paused => "Paused",
             Self::Listening => "Listening",
             Self::Ducking => "Ducking",
+        }
+    }
+
+    pub fn tooltip(self, profile: &str, activity: &(bool, String, u8)) -> String {
+        let status = self.description();
+        let profile = label(profile);
+        if self == Self::Ducking {
+            let source = label(&activity.1);
+            let reduction = activity.2;
+            format!("cDuck • {status} {reduction}% • {source} • {profile}")
+        } else {
+            format!("cDuck • {status} • {profile}")
         }
     }
 
@@ -69,6 +96,28 @@ impl Indicator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tooltip_tracks_trigger_changes_in_the_same_profile() {
+        let mut activity = (true, "Discord".into(), 80);
+        let tip = |a: &(bool, String, u8)| Indicator::Ducking.tooltip("Games", a);
+        assert_eq!(tip(&activity), "cDuck • Ducking 80% • Discord • Games");
+        activity.1 = "Push to talk".into();
+        assert!(tip(&activity).contains("Push to talk"));
+        assert_eq!(
+            Indicator::Paused.tooltip("Games", &activity),
+            "cDuck • Paused • Games"
+        );
+    }
+
+    #[test]
+    fn tooltip_fits_windows_even_for_long_unicode_names() {
+        let name = "🎧".repeat(80);
+        let tip = Indicator::Ducking.tooltip(&name, &(true, name.clone(), 100));
+        assert!(tip.encode_utf16().count() < 128);
+        assert_eq!(tip.matches('…').count(), 2);
+        assert_eq!(label("Name\n2"), "Name 2");
+    }
 
     #[test]
     fn tray_distinguishes_pause_listening_and_preview_while_paused() {

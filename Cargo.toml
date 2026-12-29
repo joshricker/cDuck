@@ -1,6 +1,6 @@
 [package]
 name = "cduck"
-version = "0.9.6"
+version = "0.9.8"
 edition = "2024"
 description = "Automatic audio ducking for Windows voice chat"
 # Additional permission under GPL section 7 in WEBVIEW2-EXCEPTION.txt.
@@ -55,6 +55,7 @@ windows = { version = "0.101", features = [
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_HiDpi",
     "Win32_UI_Shell",
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_UI_Controls_Dialogs",

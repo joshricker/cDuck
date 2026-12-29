@@ -4,7 +4,9 @@
 //! thread even while the window is hidden, resized, or waiting for user input.
 
 mod cue;
+mod display;
 mod indicator;
+mod overlay;
 mod power;
 use indicator::Indicator;
 
@@ -23,7 +25,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tao::{
-    dpi::{LogicalSize, PhysicalSize},
+    dpi::LogicalSize,
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy},
     platform::{
@@ -98,6 +100,7 @@ struct Tray {
     profiles: Submenu,
     choices: Vec<CheckMenuItem>,
     indicator: Option<Indicator>,
+    activity: (bool, String, u8),
     active_name: String,
     updates: MenuItem,
     quit: MenuItem,
@@ -133,6 +136,7 @@ impl Tray {
             profiles,
             choices: Vec::new(),
             indicator: None,
+            activity: Default::default(),
             active_name: String::new(),
             updates,
             quit,
@@ -142,7 +146,7 @@ impl Tray {
         };
         tray.sync_profiles(&worker.settings)?;
         tray.set_enabled(worker.enabled);
-        tray.indicate(false);
+        tray.indicate(&Default::default());
         tray.set_shortcut(&worker.settings, false);
         Ok(tray)
     }
@@ -183,19 +187,19 @@ impl Tray {
         Ok(())
     }
 
-    fn indicate(&mut self, ducking: bool) {
-        let state = Indicator::state(self.enabled, ducking);
-        if self.indicator == Some(state) {
+    fn indicate(&mut self, activity: &(bool, String, u8)) {
+        let state = Indicator::state(self.enabled, activity.0);
+        let changed = self.indicator != Some(state);
+        if !changed && self.activity == *activity {
             return;
         }
-        if let Ok(icon) = tray_icon::Icon::from_rgba(state.pixels(), 64, 64) {
+        if changed && let Ok(icon) = tray_icon::Icon::from_rgba(state.pixels(), 64, 64) {
             let _ = self.icon.set_icon(Some(icon));
         }
-        let _ = self.icon.set_tooltip(Some(format!(
-            "cDuck • {} • {}",
-            state.description(),
-            self.active_name
-        )));
+        let _ = self
+            .icon
+            .set_tooltip(Some(state.tooltip(&self.active_name, activity)));
+        self.activity.clone_from(activity);
         self.indicator = Some(state);
     }
 
@@ -221,6 +225,8 @@ struct Desktop {
     worker: Worker,
     updater: updates::Updater,
     tray: Tray,
+    overlay: overlay::Overlay,
+    indicator_error: Option<String>,
     view: Option<WebView>,
     context: WebContext,
     proxy: EventLoopProxy<DesktopEvent>,
@@ -233,7 +239,8 @@ struct Desktop {
     ready: bool,
     first_launch: bool,
     pending_profile: Option<config::Profile>,
-    full_size: Option<(PhysicalSize<u32>, bool)>,
+    full_size: Option<(LogicalSize<f64>, bool)>,
+    fit_pending: bool,
     capturing: bool,
     error: Option<String>,
 }
@@ -246,16 +253,20 @@ impl Desktop {
             if maximized {
                 self.window.set_maximized(false);
             }
-            self.full_size = Some((self.window.inner_size(), maximized));
+            let size = self
+                .window
+                .inner_size()
+                .to_logical(self.window.scale_factor());
+            self.full_size = Some((size, maximized));
             self.window
                 .set_min_inner_size(Some(LogicalSize::new(350., 240.)));
             self.window.set_inner_size(LogicalSize::new(430., 332.));
         } else if !compact && let Some((size, maximized)) = self.full_size.take() {
             self.window.set_maximized(false);
-            self.window
-                .set_min_inner_size(Some(LogicalSize::new(800., 600.)));
+            self.window.set_min_inner_size(Some(display::MIN_SIZE));
             self.window.set_inner_size(size);
             self.window.set_maximized(maximized);
+            display::fit(&self.window);
         }
     }
 
@@ -426,6 +437,7 @@ impl Desktop {
             return;
         }
         self.window.set_minimized(false);
+        display::fit(&self.window);
         self.window.set_visible(true);
         self.sync_visibility();
         self.window.set_focus();
@@ -631,6 +643,10 @@ impl Desktop {
     }
 
     fn tick(&mut self, activation: &Activation) -> bool {
+        if self.fit_pending {
+            self.fit_pending = false;
+            display::fit(&self.window);
+        }
         self.sync_outputs();
         if self.updater.tick(self.worker.settings.updates) {
             self.update_status();
@@ -699,16 +715,29 @@ impl Desktop {
             }
         }
         self.sync_visibility();
-        self.tray.indicate(self.worker.activity().0);
+        let activity = self.worker.activity();
+        self.tray.indicate(&activity);
+        let settings = &self.worker.settings;
+        // Retry on the next duck, without repeating a failed draw every tick.
+        if self.indicator_error.is_none() || !settings.show_indicator || !activity.0 {
+            self.indicator_error = self
+                .overlay
+                .update(settings.show_indicator, &activity, settings.accent.rgb())
+                .err();
+        }
         if self.ready && self.foreground {
             let mut frame = self.worker.frame();
             if let Some(icons) = self.worker.icons.updates() {
                 self.cached_icons = Some(icons.clone());
                 frame["icons"] = icons;
             }
-            for error in [&self.error, &self.tray.shortcut_error]
-                .into_iter()
-                .flatten()
+            for error in [
+                &self.error,
+                &self.tray.shortcut_error,
+                &self.indicator_error,
+            ]
+            .into_iter()
+            .flatten()
             {
                 let existing = frame["error"].as_str().unwrap_or_default();
                 frame["error"] = format!("{existing} {error}").trim().into();
@@ -737,7 +766,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .with_background_color(BACKGROUND)
         .with_window_icon(Some(Icon::from_rgba(ICON.to_vec(), 64, 64)?))
         .with_inner_size(LogicalSize::new(1080., 746.))
-        .with_min_inner_size(LogicalSize::new(800., 600.))
+        .with_min_inner_size(display::MIN_SIZE)
         .with_visible(false)
         .build(&events)?;
     let context = WebContext::new(Some(crate::config::state_dir()?.join("WebView2")));
@@ -745,6 +774,8 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         worker,
         updater: updates::Updater::new(),
         tray,
+        overlay: overlay::Overlay::default(),
+        indicator_error: None,
         view: None,
         hidden_since: None,
         safe_to_unload: false,
@@ -758,6 +789,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         first_launch,
         pending_profile: None,
         full_size: None,
+        fit_pending: false,
         capturing: false,
         error: None,
     };
@@ -781,6 +813,14 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             Event::UserEvent(DesktopEvent::Ipc(message)) => app.message(&message),
             Event::UserEvent(DesktopEvent::CanUnload(when)) => {
                 app.safe_to_unload = app.hidden_since == Some(when);
+                true
+            }
+            Event::WindowEvent {
+                event: WindowEvent::ScaleFactorChanged { .. },
+                ..
+            } => {
+                // Wait for Windows to apply its suggested size before fitting.
+                app.fit_pending = true;
                 true
             }
             Event::WindowEvent {

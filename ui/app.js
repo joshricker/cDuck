@@ -18,6 +18,7 @@ const blankProfile = name => ({
 });
 
 let settings;
+let appearanceDraft;
 let frame = { enabled: $('enable').checked, sources: [], firing: [] };
 let sources = new Map();
 let targetKey;
@@ -376,9 +377,15 @@ function drawCurve() {
   $('curveName').textContent = ({linear: 'Linear', fast: 'Fast', smooth: 'Smooth'})[p.curve] + ' fade';
 }
 
+function applyAppearance() {
+  const current = appearanceDraft || settings;
+  document.body.classList.toggle('light', !!current.lightTheme);
+  document.body.dataset.accent = current.accent || 'gold';
+}
+
 function render() {
   const p = profile();
-  document.body.classList.toggle('light', !!settings.lightTheme);
+  applyAppearance();
   $('profileName').textContent = p.name;
   $('talkKey').textContent = p.pushToTalk ? shortcutName(p.pushToTalk) : 'Set key';
   $('pushToTalk').classList.toggle('bound', !!p.pushToTalk);
@@ -1035,12 +1042,43 @@ function shortcutSettings(draft, commit) {
   return section;
 }
 
+function accentPicker(draft) {
+  const row = element('div', 'setting accent-picker', 'Accent color');
+  const swatches = element('div', 'swatches');
+  swatches.setAttribute('role', 'radiogroup');
+  swatches.setAttribute('aria-label', 'Accent color');
+  for (const name of ['Gold', 'Mint', 'Blue', 'Violet', 'Rose']) {
+    const choice = element('input');
+    choice.type = 'radio';
+    choice.name = 'accent';
+    choice.value = choice.dataset.accent = name.toLowerCase();
+    choice.checked = choice.value === draft.accent;
+    choice.title = name;
+    choice.setAttribute('aria-label', name);
+    choice.onchange = () => {
+      draft.accent = choice.value;
+      applyAppearance();
+    };
+    swatches.append(choice);
+  }
+  row.append(swatches);
+  return row;
+}
+
 function preferences({enabled, moved, temporary, error}) {
   if ($('popup').open) return;
   const draft = {
     hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, soundStyle: 'glass',
-    outputSwitching: false, ...settings
+    outputSwitching: false, accent: 'gold', showIndicator: false, ...settings
   };
+  // Preview both appearance controls without writing to the saved profile.
+  // A device switch can redraw the window while Preferences is still open.
+  appearanceDraft = draft;
+  $('popup').addEventListener('close', () => {
+    if (appearanceDraft !== draft) return;
+    appearanceDraft = null;
+    applyAppearance();
+  }, {once: true});
   let startup = enabled;
   let note = moved ? 'Another copy starts at sign-in. Save to use this copy instead.'
     : 'Open cDuck when you sign in to Windows.';
@@ -1082,12 +1120,17 @@ function preferences({enabled, moved, temporary, error}) {
   const general = element('div', 'window-settings');
   const title = element('h3', 'settings-title');
   title.append(icon('app'), document.createTextNode('Window and startup'));
+  const start = setting('Start with Windows', startup, on => { startup = on; }, error || note, !!error);
+  if (!error && !moved && !temporary) start.classList.add('optional-hint');
+  const minimized = option('startMinimized', 'Start minimized', 'Open directly in the system tray.');
+  minimized.classList.add('optional-hint');
   general.append(title,
-    setting('Start with Windows', startup, on => { startup = on; }, error || note, !!error),
-    option('startMinimized', 'Start minimized', 'Open directly in the system tray.'),
+    start, minimized,
     option('closeToTray', 'Close to system tray'),
     option('minimizeToTray', 'Minimize to system tray'),
-    option('lightTheme', 'Light theme'));
+    option('showIndicator', 'Show on-screen ducking indicator'),
+    setting('Light theme', draft.lightTheme, on => { draft.lightTheme = on; applyAppearance(); }),
+    accentPicker(draft));
   const grid = element('div', 'preferences');
   grid.append(general, shortcutSettings(draft, commit), updates, outputSettings(draft));
   dialog('Settings', [

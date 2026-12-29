@@ -36,6 +36,10 @@ pub struct Settings {
     #[serde(default)]
     pub light_theme: bool,
     #[serde(default)]
+    pub accent: Accent,
+    #[serde(default)]
+    pub show_indicator: bool,
+    #[serde(default)]
     pub updates: UpdateMode,
 }
 
@@ -69,6 +73,30 @@ pub struct OutputAction {
 
 fn default_toggle_sounds() -> bool {
     true
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Accent {
+    #[default]
+    Gold,
+    Mint,
+    Blue,
+    Violet,
+    Rose,
+}
+
+impl Accent {
+    // The on-screen indicator always uses a dark background.
+    pub fn rgb(self) -> [u8; 3] {
+        match self {
+            Self::Gold => [0xff, 0xcd, 0x4c],
+            Self::Mint => [0x5c, 0xe2, 0xb5],
+            Self::Blue => [0x78, 0xbb, 0xff],
+            Self::Violet => [0xbc, 0xa2, 0xff],
+            Self::Rose => [0xff, 0x92, 0xb3],
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -183,6 +211,8 @@ impl Default for Settings {
             toggle_sounds: default_toggle_sounds(),
             sound_style: SoundStyle::default(),
             light_theme: false,
+            accent: Accent::default(),
+            show_indicator: false,
             updates: UpdateMode::default(),
             profiles: vec![Profile {
                 name: "Default".into(),
@@ -366,6 +396,30 @@ pub fn state_dir() -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appearance_is_optional_for_older_settings_and_kept_across_restarts() {
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("accent");
+        legacy.as_object_mut().unwrap().remove("showIndicator");
+        let mut settings: Settings = serde_json::from_value(legacy).unwrap();
+        assert_eq!(settings.accent, Accent::Gold);
+        assert!(!settings.show_indicator);
+        settings.show_indicator = true;
+        settings.light_theme = true;
+        for color in [
+            Accent::Gold,
+            Accent::Mint,
+            Accent::Blue,
+            Accent::Violet,
+            Accent::Rose,
+        ] {
+            settings.accent = color;
+            let saved = serde_json::to_value(&settings).unwrap();
+            assert_eq!(saved["showIndicator"], true);
+            assert_eq!(serde_json::from_value::<Settings>(saved).unwrap(), settings);
+        }
+    }
 
     #[test]
     fn output_rules_are_opt_in_and_identify_devices_by_id() {

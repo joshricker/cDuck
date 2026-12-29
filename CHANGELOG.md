@@ -1,5 +1,18 @@
 # cDuck changelog
 
+## 0.9.8 (unreleased)
+
+- Choose Gold, Mint, Blue, Violet or Rose in Settings. Preview an accent
+  and theme together, then save them or cancel to keep your old colors.
+- An optional on-screen indicator shows the trigger and current reduction
+  while ducking. It stays off by default. Hover over the tray icon for
+  the same information and the active profile.
+- App icons look sharper on scaled displays. cDuck can use the local
+  Discord, PTB or Canary icon even before a call starts.
+- The full window can shrink to 640×480. It fits the monitor's work area
+  when you open it, expand from compact mode or change display scaling.
+  Settings and diagnostics also adapt to narrower windows.
+
 ## 0.9.6 (unreleased)
 
 - Starting minimized leaves WebView2 unloaded until you open the window.

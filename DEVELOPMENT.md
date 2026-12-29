@@ -160,6 +160,17 @@ saved key and sound stay visible but inactive. Expand **Output devices**
 with several long names. Check that **Save** and **Cancel** stay visible
 as you scroll and that opening a trigger still shows the smaller dialog.
 
+Check 640×480 and compact mode at 350×240. Move the compact window to a
+display with a different scale and expand it. Check that the controls
+stay on screen. Try each accent in both themes, cancel and save, then
+reopen Settings to check the saved values.
+
+With the on-screen indicator off, run a preview and check the tray tooltip.
+Enable the indicator and repeat. Verify the panel follows the active
+monitor, passes clicks through, leaves focus alone and disappears on idle.
+Check an installed Discord client's icon before joining a call and again
+after restarting Discord.
+
 ### Tray and power transitions
 
 Start minimized with an isolated settings folder. Check that the tray

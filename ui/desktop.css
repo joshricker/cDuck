@@ -1,6 +1,6 @@
 /* GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission. */
 
-body { --soft: #ffffff08; --danger: #ffb7af; --accent-fill: #ffcd4c }
+body { --soft: #ffffff08; --danger: #ffb7af }
 .brand img { transform-origin: 45% 85% }
 @media (prefers-reduced-motion: no-preference) {
   .ducking .brand img { animation: duck-down .56s ease-out }
@@ -14,9 +14,9 @@ body { --soft: #ffffff08; --danger: #ffb7af; --accent-fill: #ffcd4c }
 .picker button .avatar { flex: none; width: 28px; height: 28px; display: grid; place-items: center }
 .picker .avatar img { width: 21px; height: 21px }
 .avatar:has(img) { background-color: transparent }
-.target-tools { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap }
-#recoveryOpen { margin-right: -7px; min-height: 27px }
-#recoveryCount { font-size: 11px; font-weight: 650; color: var(--gold); background: #ffcb4018; padding: 1px 6px; border-radius: 5px }
+.target-tools { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; margin-inline: -7px }
+#recoveryOpen { min-height: 27px }
+#recoveryCount { font-size: 11px; font-weight: 650; color: var(--accent); background: var(--tint); padding: 1px 6px; border-radius: 5px }
 #recovery { width: min(624px, 94vw); gap: 14px; color: var(--text) }
 #recovery .panel-head { gap: 15px }
 #recovery p { line-height: 1.55 }
@@ -33,14 +33,14 @@ body { --soft: #ffffff08; --danger: #ffb7af; --accent-fill: #ffcd4c }
 .recovery-row output { font-size: 14px; font-variant-numeric: tabular-nums }
 .recovery-row output + output { font-weight: 600; color: var(--aqua) }
 .recovery-row button { padding: 0 6px; margin-left: 4px }
-.recovery-row button:enabled { color: var(--gold) }
+.recovery-row button:enabled { color: var(--accent) }
 .restore-hint { grid-column: 2 / -1; margin-top: 5px }
 #recoveryFeedback, #profileNotice { color: var(--aqua); overflow-wrap: anywhere }
 #recoveryFeedback.failed, .mic-notice { color: var(--danger) }
 #recoveryFeedback:empty, #profileNotice:empty { display: none }
 .transfers { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding-top: 14px; border-top: 1px solid var(--edge) }
 .transfers button { min-height: 36px }
-.transfers svg { color: var(--gold) }
+.transfers svg { color: var(--accent) }
 #profileNotice { grid-column: 1 / -1 }
 #popup:has(.transfers) { width: min(480px, 94vw) }
 #popup:has(.transfers) .picker { max-height: 38vh; overflow-y: auto }
@@ -51,7 +51,7 @@ body { --soft: #ffffff08; --danger: #ffb7af; --accent-fill: #ffcd4c }
 .setup-intro { display: flex; align-items: center; gap: 13px; padding: 14px 12px;
   background: var(--inset); border: 1px solid var(--edge); border-radius: 10px }
 .setup-intro img { width: 51px; height: 51px }
-.setup-intro small { color: var(--gold); font-weight: 600; margin-bottom: 4px }
+.setup-intro small { color: var(--accent); font-weight: 600; margin-bottom: 4px }
 .setup-intro strong { font-size: 15px }
 .setup-example { border-left: 3px solid var(--aqua); padding: 6px 12px; background: var(--soft); border-radius: 3px }
 
@@ -64,7 +64,7 @@ body.compact { height: 100dvh; min-height: 0 }
 .compact .response, .compact main .panel-head, .compact #updateOpen, .compact #triggerUndo,
 .compact .source .icon-button, .compact #pushToTalk svg:last-child { display: none }
 .compact #profiles { min-width: 0; flex: 1; max-width: 180px; padding-inline: 8px }
-.compact #compact { margin-left: auto; color: var(--gold) }
+.compact #compact { margin-left: auto; color: var(--accent) }
 .compact .master { border-left: 1px solid var(--edge); padding-left: 10px }
 .compact .switch-label { font-size: 12px; gap: 7px }
 .compact main { display: flex; padding: 9px 12px 0; min-height: 0 }
@@ -81,6 +81,20 @@ body.compact { height: 100dvh; min-height: 0 }
 .compact #popup { padding: 12px; gap: 10px; overflow-y: auto }
 .compact #actions { gap: 4px }
 .compact #actions button, .compact .transfers button { font-size: 12px; padding: 0 7px; min-height: 28px }
+@media (max-height: 315px) {
+  .compact header { min-height: 42px; padding-inline: 10px; gap: 6px }
+  .compact main { padding: 5px 9px 0 }
+  .compact .triggers { gap: 5px }
+  .compact .list { margin: 0 }
+  .compact .source { padding: 3px 8px }
+  .compact .source + .source { margin-top: 4px }
+  .compact .source .avatar, .compact .source .avatar img { width: 20px; height: 20px }
+  .compact .source .name { display: flex; align-items: center; gap: 7px }
+  .compact .source .name strong { max-width: 72% }
+  .compact .source .name small { flex: 1; text-align: right }
+  .compact .source .meter { margin: 6px 4px 5px }
+  .compact footer { min-height: 32px; padding-inline: 10px }
+}
 @media (max-width: 580px) {
   .recovery-row { grid-template-columns: 0 minmax(65px, 1fr) 49px 49px 59px; column-gap: 4px; padding-inline: 2px }
   .recovery-row .avatar { display: none }
@@ -91,14 +105,19 @@ body.compact { height: 100dvh; min-height: 0 }
   .target-tools button { font-size: 12px }
 }
 
-/* Keep high-contrast amber text separate from gold controls on pale surfaces. */
 :root:has(body.light) {
   color-scheme: light;
   --page: #eef1f5; --panel: #fff; --inset: #f5f7fa; --edge: #dbe0e7;
   --control: #cbd2dc; --text: #192332; --muted: #556174;
-  --gold: #8d5500; --aqua: #00785d;
+  --aqua: #00785d;
 }
-.light { --soft: #152b4607; --danger: #af382c; --accent-fill: #ffce51 }
+.light {
+  --soft: #152b4607; --danger: #af382c; --accent: var(--ink);
+  --tint: color-mix(in srgb, var(--accent-fill) 18%, white);
+  --outline: color-mix(in srgb, var(--stroke) 42%, white);
+  --active-edge: color-mix(in srgb, var(--stroke) 80%, white);
+}
+.light[data-accent="mint"] { --meter: #2368bd }
 .light * { scrollbar-color: #b5c0cd transparent }
 .light header { background: var(--panel); border-color: var(--edge) }
 .light .panel { box-shadow: 0 1px 4px #152a4806 }
@@ -119,13 +138,13 @@ body.compact { height: 100dvh; min-height: 0 }
   background-color: #feefeb; color: var(--danger); border-color: #f1c3ba
 }
 .light button.add, .light #updateOpen.offer, .light .picker button.on,
-.light .mouse-keys button[aria-pressed="true"] { background-color: #fff6dc; border-color: #edcc7e; color: var(--gold) }
-.light button.primary, .light .switch:checked { background: var(--accent-fill); border-color: #e4ac23; color: #2a2007 }
-.light button.primary:hover, .light button.add:hover { background: #ffe18d; color: #392700 }
+.light .mouse-keys button[aria-pressed="true"] { background-color: var(--tint); border-color: var(--outline); color: var(--accent) }
+.light button.primary, .light .switch:checked { background: var(--accent-fill); border-color: var(--active-edge); color: #192332 }
+.light button.primary:hover, .light button.add:hover { background: var(--highlight); color: #192332 }
 .light .switch:not(:checked) { background: #8996a8 }
 .light .switch:not(:checked)::after { background: white }
 .light .source { background: #f8fafd; border-color: #dce2eb }
-.light .source.firing, .light #pushToTalk.firing, .light .diag-summary.active { background: #fff7e2; border-color: #e4b449 }
+.light .source.firing, .light #pushToTalk.firing { background: var(--tint); border-color: var(--active-edge) }
 .light .avatar { color: #56637a; background: #e7ebf2 }
 .light .avatar[data-type="chat"] { background: #e5e9ff; color: #4855ad }
 .light .avatar[data-type="mic"] { background: #d3f3e8; color: #08725f }
@@ -134,22 +153,22 @@ body.compact { height: 100dvh; min-height: 0 }
 .light .meter::after {
   background: repeating-linear-gradient(to right, transparent 0 calc(100% / 44 - 2px), #fff calc(100% / 44 - 2px) calc(100% / 44))
 }
-.light .meter input::-webkit-slider-thumb { background: #ffcf50; border-color: #834d00; box-shadow: none }
-.light .firing .meter::before, .light #lamp.busy { background: #d38c00 }
+.light .meter input::-webkit-slider-thumb { background: var(--accent-fill); border-color: var(--accent); box-shadow: none }
+.light .firing .meter::before, .light #lamp.busy { background: var(--stroke) }
 .light .mode { background: #edf1f5; border-color: var(--edge) }
 .light .mode button[aria-pressed="true"] { background: #fff; border-color: var(--edge); box-shadow: 0 1px 4px #23374a15 }
 .light .chart { border-color: var(--edge) }
 .light .chart .grid { stroke: #d3dbe5 }
-.light .chart .vertical { stroke: #ba945a }
-.light #line { stroke: #c27c00 }
+.light .chart .vertical { stroke: var(--active-edge) }
+.light #line { stroke: var(--stroke) }
 .light .slider input[type="range"] {
-  background: linear-gradient(to right,#dd9600 var(--pct),#dce1e9 var(--pct)) center/100% 4px no-repeat
+  background: linear-gradient(to right,var(--stroke) var(--pct),#dce1e9 var(--pct)) center/100% 4px no-repeat
 }
-.light .slider input[type="range"]::-webkit-slider-thumb { background-color: #ba7700 }
+.light .slider input[type="range"]::-webkit-slider-thumb { background-color: var(--stroke) }
 .light dialog { border-color: var(--edge); color: var(--text); background: #fff; box-shadow: 0 20px 70px #1b32483b }
 .light dialog::backdrop { background: #18253566 }
 .light .diag-summary:not(.active, .paused) { background: #effaf6; border-color: #b0dccd }
 .light .diag-pane td { color: var(--text) }
 .light .diag-pane th { background: var(--inset) }
 .light .diag-tabs span, .light .diag-pane tbody tr:hover { background: #1723310b }
-.light .diag-tabs [aria-selected="true"] span { background: #fff0ca }
+.light .diag-tabs [aria-selected="true"] span { background: var(--tint) }

@@ -15,6 +15,8 @@ execFileSync(exe, ['--settings'], {
   cwd: temp, env: { ...process.env, CDUCK_DATA_DIR: temp }, windowsHide: true, timeout: 10000
 });
 const settings = JSON.parse(readFileSync(join(temp, 'settings.json'), 'utf8'));
+assert.equal(settings.accent, 'gold');
+assert.equal(settings.showIndicator, false);
 
 // Load the desktop scripts in page order with only the IDs from the actual HTML.
 // Capture messages so no audio, startup shortcuts or real preferences change.
@@ -22,7 +24,7 @@ const html = readFileSync('ui/index.html', 'utf8');
 const controls = new Map([...html.matchAll(/\sid="([^"]+)"/g)].map(([, id]) => [id, {}]));
 const messages = [];
 const context = vm.createContext({
-  document: { body: {}, getElementById: id => controls.get(id) },
+  document: { body: { dataset: {} }, getElementById: id => controls.get(id) },
   window: { ipc: { postMessage: data => messages.push(JSON.parse(data)) } }
 });
 for (const [, file] of html.matchAll(/<script src="([^"]+)"/g)) {

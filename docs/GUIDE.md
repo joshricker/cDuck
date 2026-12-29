@@ -13,7 +13,8 @@ and a game the target. Either side of the conversation will lower the game.
 
 ## Get started
 
-This guide shows v0.9.5 with sample apps and devices. If you're coming
+Screenshots show v0.9.5 with sample apps and devices. Features marked
+v0.9.6 and v0.9.8 are in development. If you're coming
 from v0.7.x, [update manually](#updating-from-an-earlier-version) this time.
 
 Starting in v0.9.0, quick setup lets you choose Discord and
@@ -33,7 +34,7 @@ file, cDuck opens your saved profile directly.
    takes an app at 100% volume to 20%, or an app at 80% to 16%. Preview
    works even when ducking is paused.
 4. Join a call. Under **Triggers**, watch the Discord and microphone meters.
-   Drag each yellow threshold marker above background noise and below normal
+   Drag each threshold marker above background noise and below normal
    speech. Either trigger can lower the other apps.
 
 **Ducking starts on.** The default shortcut to pause or resume is **Ctrl+Shift+D**. Closing
@@ -53,7 +54,15 @@ Right-click the tray icon and open **Profiles** to switch without bringing
 up the window. A check mark identifies the current profile. The regular
 duck means listening, a green down arrow indicates ducking or a preview,
 and a grey duck with pause bars means ducking is off. Hover for the status
-and profile name.
+and profile name. In v0.9.8, the tooltip also shows the current reduction
+and the trigger or phase, such as **Push to talk**, **Hold** or **Fade back**.
+
+In v0.9.8, you can turn on **Settings → Show on-screen ducking indicator**.
+Try **Preview for 2s** after saving. A small panel appears near the bottom
+right of the active display, even when cDuck is in the tray. It lets
+clicks through and disappears when the volume returns. The panel may be
+visible in screen shares and may be hidden by exclusive full-screen games.
+Leave it off (the default) to keep trigger names off your desktop.
 
 When ducking starts, the duck in the window briefly dips. It stays still
 when reduced motion is enabled. cDuck uses icons from running apps when
@@ -175,6 +184,10 @@ window puts startup, tray and theme options on the left and the shortcut
 and sound previews on the right. **Software updates** and **Output
 devices** span the full width below them. These settings apply across
 profiles. Click **Save** to apply changes or **Cancel** to discard them.
+
+In v0.9.8, **Accent color** offers Gold (the default), Mint, Blue, Violet
+and Rose. Try them with either theme. The window previews your changes
+immediately. **Cancel** also restores the previous colors.
 
 ![Settings in the light theme with Ctrl+Shift+D, Glass sound previews and the update mode visible](images/settings.png)
 
@@ -443,8 +456,11 @@ By default cDuck stores its data in `%APPDATA%\cDuck`.
 | `volumes.json` | Windows audio session identifiers, app names, volume levels and timestamps for pending restores. These identifiers may contain local paths. |
 | `WebView2` | The local browser profile used to display the desktop window. |
 
-App icons are read locally from running Windows executables and cached in
-memory. Exported profiles are separate files in the location you choose.
+App icons are read locally from Windows executables and cached in memory.
+In v0.9.8, cDuck can also read the icon from a local Discord, PTB or
+Canary installation when a running app icon is unavailable. It uses a
+built-in symbol if neither source works. Exported profiles are separate
+files in the location you choose.
 Keep settings and volume history private. To remove cDuck, disable **Start with Windows**,
 save and choose **Quit cDuck** to restore volumes. You can then delete
 the files you extracted and, if you want to discard your profiles and any pending

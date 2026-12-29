@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/joshricker/cDuck/releases/latest"><img src="docs/images/windows.svg" alt="Download for Windows x64"></a>
-  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.9.6"></a>
+  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.9.8"></a>
   <a href="LICENSE"><img src="docs/images/license.svg" alt="GNU GPL v3 only"></a>
 </p>
 
@@ -16,6 +16,10 @@ conversation pauses, each app fades back to its own volume.
 
 [**New in v0.9.5**](#highlights) — Switch profiles with your headset,
 customize the shortcut and its sounds, and see what lowered an app’s volume.
+
+[**In development**](CHANGELOG.md) — Lighter tray operation, improved
+volume recovery, a choice of five accent colors and an optional on-screen
+ducking indicator. cDuck stays portable.
 
 ![The Gaming profile with Discord above its threshold, the mic below it and four apps ducked by 80%](docs/images/cduck.png)
 
@@ -31,7 +35,7 @@ from 100% to 20% and Pulse Music drops from 60% to 12%.*
 3. Choose **All except triggers** to include new apps automatically.
    To lower just one game, choose **Selected apps → Add target**.
 4. Click **Preview for 2s**. Adjust **Reduction** and the fade times, then
-   drag each yellow threshold marker above background noise and below speech.
+   drag each threshold marker above background noise and below speech.
 
 Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> to pause or resume.
 Closing the window sends cDuck to the tray. Choose **Quit cDuck** to exit.

@@ -1,10 +1,12 @@
 // GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
 
-//! Resolve icons on a separate thread. The audio thread only offers paths
-//! discovered from live processes, never strings from profiles or the webview.
+//! Resolve icons on a separate thread. Only live processes and a small set
+//! of known Discord installs can supply files, never paths from profiles.
 //! The desktop receives only app IDs and newly encoded, fixed-size PNGs.
 
-use crate::audio::Monitor;
+mod discord;
+
+use crate::{audio::Monitor, config::Profile};
 use base64::prelude::*;
 use serde_json::Value;
 use std::{
@@ -12,6 +14,7 @@ use std::{
     path::{Component, Path, PathBuf, Prefix},
     sync::{Arc, Mutex, mpsc},
     thread,
+    time::{Duration, Instant},
 };
 use windows::{
     Win32::{
@@ -21,7 +24,7 @@ use windows::{
         },
         Storage::FileSystem::GetDriveTypeW,
         UI::{
-            Shell::ExtractIconExW,
+            Shell::{ExtractIconExW, SHDefExtractIconW},
             WindowsAndMessaging::{DI_NORMAL, DrawIconEx, HICON},
         },
     },
@@ -29,23 +32,39 @@ use windows::{
 };
 
 const MAX_APPS: usize = 64;
-const SIZE: usize = 32;
+const RETRY: Duration = Duration::from_secs(30);
+const SIZE: usize = 64;
 const PIXEL_BYTES: usize = SIZE * SIZE * 4;
-type Apps = BTreeMap<String, PathBuf>;
+// None means a configured Discord client without a live playback session.
+type Apps = BTreeMap<String, Option<PathBuf>>;
 type Latest = Arc<Mutex<Option<Value>>>;
 
 pub struct Requests(mpsc::SyncSender<Apps>);
 pub struct Icons(Latest);
 
 impl Requests {
-    pub fn scan(&self, monitor: &Monitor) {
+    pub fn scan(&self, monitor: &Monitor, profile: &Profile) {
         let mut apps = Apps::new();
         for meter in monitor.sources() {
             if let Some(path) = &meter.executable {
-                apps.entry(meter.id.clone()).or_insert_with(|| path.clone());
+                apps.entry(meter.id.clone())
+                    .or_insert_with(|| Some(path.clone()));
                 if apps.len() == MAX_APPS {
                     break;
                 }
+            }
+        }
+        // Discord can close its last audio session between calls. A stored
+        // app ID can opt into a fixed lookup but cannot supply a filename.
+        for id in profile
+            .triggers
+            .iter()
+            .map(|t| &t.id)
+            .chain(profile.targets.iter().map(|t| &t.id))
+            .chain(profile.exclusions.iter().map(|s| &s.id))
+        {
+            if apps.len() < MAX_APPS && discord::client(id).is_some() {
+                apps.entry(id.clone()).or_insert(None);
             }
         }
         // Never wait for disk I/O. A skipped batch is retried at the next scan.
@@ -72,7 +91,7 @@ pub fn start() -> (Requests, Icons) {
         .spawn(move || {
             let mut cache = Cache::default();
             for apps in receiver {
-                if let Some(update) = cache.refresh(apps, extract)
+                if let Some(update) = cache.refresh(apps, Instant::now(), lookup)
                     && let Ok(mut slot) = result.lock()
                 {
                     *slot = Some(update);
@@ -86,40 +105,56 @@ pub fn start() -> (Requests, Icons) {
 struct Cache {
     apps: Apps,
     images: serde_json::Map<String, Value>,
+    next_retry: Option<Instant>,
 }
 
 impl Cache {
-    fn refresh(&mut self, apps: Apps, extract: impl Fn(&Path) -> Option<String>) -> Option<Value> {
-        if self.apps == apps {
+    fn refresh(
+        &mut self,
+        apps: Apps,
+        now: Instant,
+        load: impl Fn(&str, Option<&Path>) -> Option<String>,
+    ) -> Option<Value> {
+        let retry = self.next_retry.is_some_and(|at| now >= at);
+        if self.apps == apps && !retry {
             return None;
         }
+        let previous = self.images.len();
         self.images.retain(|id, _| apps.contains_key(id));
+        let mut changed = previous != self.images.len();
         for (id, path) in &apps {
-            // Cache misses too. Retry when the app reconnects or its path changes.
-            if self.apps.get(id) != Some(path) {
-                self.images.remove(id);
-                if let Some(image) = extract(path) {
+            if self.apps.get(id) == Some(path) && (!retry || self.images.contains_key(id)) {
+                continue;
+            }
+            if let Some(image) = load(id, path.as_deref()) {
+                if self.images.get(id).and_then(Value::as_str) != Some(&image) {
                     self.images.insert(id.clone(), image.into());
+                    changed = true;
                 }
+            } else {
+                changed |= self.images.remove(id).is_some();
             }
         }
+        // Transient failures (e.g. an updater replacing a locked file) get
+        // another chance even if the session and path remain unchanged.
+        if apps.len() == self.images.len() {
+            self.next_retry = None;
+        } else if retry || self.next_retry.is_none() {
+            self.next_retry = Some(now + RETRY);
+        }
         self.apps = apps;
-        Some(Value::Object(self.images.clone()))
+        changed.then(|| Value::Object(self.images.clone()))
     }
 }
 
-fn local_exe(path: &Path) -> bool {
+fn local_drive(path: &Path) -> bool {
     let Some(Component::Prefix(prefix)) = path.components().next() else {
         return false;
     };
     let Prefix::Disk(letter) = prefix.kind() else {
         return false;
     };
-    if !path.is_absolute()
-        || !path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
-    {
+    if !path.is_absolute() {
         return false;
     }
     let root = HSTRING::from(format!("{}:\\", char::from(letter)));
@@ -128,19 +163,50 @@ fn local_exe(path: &Path) -> bool {
     matches!(unsafe { GetDriveTypeW(&root) }, 2 | 3 | 5 | 6)
 }
 
-fn extract(path: &Path) -> Option<String> {
-    if !local_exe(path) {
-        return None;
+fn local_exe(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+        && local_drive(path)
+}
+
+fn lookup(id: &str, executable: Option<&Path>) -> Option<String> {
+    if let Some(image) = executable.filter(|p| local_exe(p)).and_then(extract) {
+        return Some(image);
     }
+    let client = discord::client(id)?;
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    discord::installed(&local, client)
+}
+
+fn extract(path: &Path) -> Option<String> {
     let path = HSTRING::from(path.as_os_str());
     let mut icon = HICON::default();
-    // SAFETY: Extract one embedded resource from an absolute executable path
-    // into a single handle. Owned releases the icon with DestroyIcon.
-    let count = unsafe { ExtractIconExW(&path, 0, Some(&mut icon), None, 1) };
-    if count != 1 || icon.is_invalid() {
-        return None;
+    // SAFETY: The local file path and output slot live through the call.
+    // LOWORD requests enough pixels for a 24px avatar on scaled displays.
+    let result = unsafe { SHDefExtractIconW(&path, 0, 0, Some(&mut icon), None, SIZE as u32) };
+    if result.is_ok()
+        && !icon.is_invalid()
+        && let Some(image) = encode(unsafe { Owned::new(icon) })
+    {
+        return Some(image);
     }
-    let icon = unsafe { Owned::new(icon) };
+
+    // Some legacy executables supply only a usable small image.
+    let mut large = HICON::default();
+    let mut small = HICON::default();
+    // SAFETY: Each slot receives at most one owned handle. Adopt both
+    // before rendering so the unused handle is also destroyed.
+    let icons = unsafe {
+        ExtractIconExW(&path, 0, Some(&mut large), Some(&mut small), 1);
+        [Owned::new(large), Owned::new(small)]
+    };
+    icons
+        .into_iter()
+        .filter(|icon| !icon.is_invalid())
+        .find_map(encode)
+}
+
+fn encode(icon: Owned<HICON>) -> Option<String> {
     let pixels = render(*icon)?;
     if pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
         return None;
@@ -230,6 +296,12 @@ mod tests {
     use crate::audio::{Meter, Output};
     use serde_json::json;
 
+    fn empty_profile() -> Profile {
+        let mut profile = crate::config::Settings::default().profiles.remove(0);
+        profile.triggers.clear();
+        profile
+    }
+
     #[test]
     fn png_has_straight_alpha_for_legacy_and_blended_icons() {
         let mut black = [0, 0, 0, 0, 25, 35, 65, 0, 16, 64, 128, 128];
@@ -260,7 +332,7 @@ mod tests {
                 thread::sleep(Duration::from_millis(5));
             }
         };
-        requests.scan(&monitor);
+        requests.scan(&monitor, &empty_profile());
         let frame = next();
         assert_eq!(frame.as_object().unwrap().len(), 1);
         let image = frame["app:test.exe"].as_str().unwrap();
@@ -272,14 +344,14 @@ mod tests {
             .unwrap();
         let mut bytes = [0; PIXEL_BYTES];
         let frame = reader.next_frame(&mut bytes).unwrap();
-        assert_eq!((frame.width, frame.height), (32, 32));
+        assert_eq!((frame.width, frame.height), (64, 64));
         assert_eq!(frame.color_type, png::ColorType::Rgba);
         let (pixels, _) = bytes.as_chunks::<4>();
         assert!(pixels.iter().any(|p| p[3] == 0));
         assert!(pixels.iter().any(|p| p[3] == 255));
         assert!(icons.updates().is_none());
         monitor.playback.clear();
-        requests.scan(&monitor);
+        requests.scan(&monitor, &empty_profile());
         assert_eq!(next(), json!({}));
     }
 
@@ -315,8 +387,8 @@ mod tests {
             name: "speaker".into(),
             sessions: Ok(sessions),
         });
-        requests.scan(&monitor);
-        requests.scan(&monitor);
+        requests.scan(&monitor, &empty_profile());
+        requests.scan(&monitor, &empty_profile());
         let apps = receiver.try_recv().unwrap();
         assert_eq!(apps.len(), MAX_APPS);
         assert!(apps.contains_key("app:game0.exe"));
@@ -326,26 +398,105 @@ mod tests {
     #[test]
     fn one_snapshot_per_change_for_hits_misses_replacements_and_removals() {
         let mut cache = Cache::default();
+        let now = Instant::now();
         let apps = Apps::from([
-            ("app:game.exe".into(), r"C:\private\game.exe".into()),
-            ("app:other.exe".into(), r"C:\private\other.exe".into()),
+            ("app:game.exe".into(), Some(r"C:\private\game.exe".into())),
+            ("app:other.exe".into(), Some(r"C:\private\other.exe".into())),
         ]);
-        let update = cache.refresh(apps.clone(), |path| {
-            path.ends_with("game.exe").then(|| "icon".into())
+        let update = cache.refresh(apps.clone(), now, |_, path| {
+            path.unwrap().ends_with("game.exe").then(|| "icon".into())
         });
         assert_eq!(update, Some(json!({"app:game.exe":"icon"})));
         assert!(
             cache
-                .refresh(apps.clone(), |_| panic!("repeated lookup"))
+                .refresh(apps.clone(), now, |_, _| panic!("repeated lookup"))
                 .is_none()
         );
         let mut changed = apps;
-        changed.insert("app:game.exe".into(), r"C:\private\v2\game.exe".into());
-        let update = cache.refresh(changed, |_| Some("new".into()));
+        changed.insert(
+            "app:game.exe".into(),
+            Some(r"C:\private\v2\game.exe".into()),
+        );
+        let update = cache.refresh(changed, now, |_, _| Some("new".into()));
         assert_eq!(update, Some(json!({"app:game.exe":"new"})));
         assert_eq!(
-            cache.refresh(Apps::new(), |_| unreachable!()),
+            cache.refresh(Apps::new(), now, |_, _| unreachable!()),
             Some(json!({}))
+        );
+    }
+
+    #[test]
+    fn failed_paths_retry_without_reloading_hits_or_posting_duplicate_frames() {
+        let mut cache = Cache::default();
+        let apps = Apps::from([
+            ("app:game.exe".into(), Some(r"C:\private\game.exe".into())),
+            ("app:other.exe".into(), Some(r"C:\private\other.exe".into())),
+        ]);
+        let now = Instant::now();
+        cache.refresh(apps.clone(), now, |id, _| {
+            (id == "app:game.exe").then(|| "game".into())
+        });
+        assert!(
+            cache
+                .refresh(apps.clone(), now + RETRY / 2, |_, _| panic!("too soon"))
+                .is_none()
+        );
+        assert!(
+            cache
+                .refresh(apps.clone(), now + RETRY, |id, _| {
+                    assert_eq!(id, "app:other.exe");
+                    None
+                })
+                .is_none()
+        );
+        let update = cache.refresh(apps.clone(), now + RETRY * 2, |id, _| {
+            assert_eq!(id, "app:other.exe");
+            Some("ready".into())
+        });
+        assert_eq!(
+            update,
+            Some(json!({"app:game.exe":"game", "app:other.exe":"ready"}))
+        );
+        assert!(
+            cache
+                .refresh(apps, now + RETRY * 3, |_, _| panic!("unexpected reload"))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn discord_prefers_current_session_and_falls_back_between_calls() {
+        let (sender, receiver) = mpsc::sync_channel(1);
+        let requests = Requests(sender);
+        let mut monitor = Monitor::default();
+        let mut profile = crate::config::Settings::default().profiles.remove(0);
+        profile.triggers[0].name = r"C:\private\untrusted.exe".into();
+        requests.scan(&monitor, &profile);
+        let idle = receiver.try_recv().unwrap();
+        assert_eq!(idle, Apps::from([("app:discord.exe".into(), None)]));
+        let mut meter = Meter::simulated("app:discord.exe", "Discord.exe", 0.);
+        meter.executable = Some(std::env::current_exe().unwrap());
+        monitor.playback.push(Output {
+            id: "test".into(),
+            name: "Speaker".into(),
+            sessions: Ok(vec![meter]),
+        });
+        requests.scan(&monitor, &profile);
+        let live = receiver.try_recv().unwrap();
+        assert_eq!(
+            live["app:discord.exe"],
+            Some(std::env::current_exe().unwrap())
+        );
+        let mut cache = Cache::default();
+        let now = Instant::now();
+        cache.refresh(idle.clone(), now, |_, _| None);
+        assert!(cache.refresh(live, now, lookup).is_some());
+        assert_eq!(
+            cache.refresh(idle, now, |_, path| {
+                assert_eq!(path, None);
+                Some("fallback".into())
+            }),
+            Some(json!({"app:discord.exe":"fallback"}))
         );
     }
 }

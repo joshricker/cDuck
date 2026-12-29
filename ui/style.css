@@ -9,7 +9,6 @@
   --control: #343941;
   --text: #f4f5f7;
   --muted: #a6adb8;
-  --gold: #ffcd4c;
   --aqua: #62d9b1;
   --gap: 16px;
   --pad: 19px;
@@ -17,10 +16,26 @@
   font-variant-numeric: tabular-nums;
   color: var(--text);
   background: var(--page);
-  accent-color: var(--gold);
 }
+/* Use bright fills in both themes, with darker text and lines on light surfaces. */
+:root, [data-accent="gold"] { --accent-fill: #ffcd4c; --ink: #8d5500; --stroke: #af6a00 }
+[data-accent="mint"] { --accent-fill: #5ce2b5; --ink: #00634c; --stroke: #008263 }
+[data-accent="blue"] { --accent-fill: #78bbff; --ink: #1457a5; --stroke: #2368bd }
+[data-accent="violet"] { --accent-fill: #bca2ff; --ink: #6035a5; --stroke: #7944bf }
+[data-accent="rose"] { --accent-fill: #ff92b3; --ink: #9a2153; --stroke: #bb376f }
+body {
+  --accent: var(--accent-fill);
+  --tint: color-mix(in srgb, var(--accent-fill) 6%, var(--panel));
+  --outline: color-mix(in srgb, var(--accent-fill) 25%, var(--panel));
+  --active-edge: color-mix(in srgb, var(--accent-fill) 55%, var(--panel));
+  --highlight: color-mix(in srgb, var(--accent-fill) 70%, white);
+  --meter: var(--aqua);
+  accent-color: var(--accent);
+}
+/* Keep the idle meter distinct from an active mint trigger. */
+body[data-accent="mint"] { --meter: #78bbff }
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #464b54 transparent }
-body { margin: 0; display: flex; flex-direction: column; height: 100dvh; min-height: 540px; user-select: none }
+body { margin: 0; display: flex; flex-direction: column; height: 100dvh; min-height: 460px; user-select: none }
 button, input, select { font: inherit; color: inherit; min-width: 0 }
 button, select, input[type="checkbox"], input[type="range"] { cursor: pointer }
 button, select, input[type="text"], input[type="number"] {
@@ -32,9 +47,9 @@ button { display: inline-flex; align-items: center; justify-content: center; gap
 button:not(:disabled):hover { background-color: #373c44; border-color: #555b66; color: white }
 button:not(:disabled):active { background-color: #20242a }
 button:disabled { opacity: .48; cursor: default }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
-button.primary { background: var(--gold); border-color: var(--gold); color: #1c170d }
-button.primary:not(:disabled):hover { background-color: #ffdc78; border-color: #ffdc78; color: black }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+button.primary { background: var(--accent); border-color: var(--accent); color: #1c170d }
+button.primary:not(:disabled):hover { background-color: var(--highlight); border-color: var(--highlight); color: black }
 button.danger { color: #ff958c }
 button.danger:not(:disabled):hover { background: #462926; border-color: #74423f }
 svg:not(.chart svg) { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor;
@@ -74,7 +89,7 @@ header { background: #181a1e; border-bottom: 1px solid #2b2f35; padding: 0 22px;
   transition: background-color .15s; --size: 12px }
 .switch::after { content: ""; border-radius: 50%; background: #d6d9df; width: var(--size);
   height: var(--size); transition: transform .15s; box-shadow: 0 1px 2px #0003 }
-.switch:checked { background: var(--gold) }
+.switch:checked { background: var(--accent) }
 .switch:checked::after { transform: translateX(14px); background: #201a0c }
 .switch:not(:disabled):hover { filter: brightness(1.15) }
 .switch:disabled { opacity: .48; cursor: default }
@@ -90,25 +105,25 @@ main { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); flex: 1;
   padding: var(--pad); display: flex; flex-direction: column; gap: 12px }
 .panel-head { justify-content: space-between; min-width: 0; flex: none }
 h2 { letter-spacing: -.35px; font-size: 18px; font-weight: 650; gap: 9px }
-h2 svg { color: var(--gold); width: 21px !important; height: 21px !important; stroke-width: 2 !important }
-button.add { color: var(--gold); border-color: #55482e; background: #ffcc460b; padding-left: 8px }
-button.add:not(:disabled):hover { background-color: #ffcc461c; border-color: #827047; color: #ffdc7c }
+h2 svg { color: var(--accent); width: 21px !important; height: 21px !important; stroke-width: 2 !important }
+button.add { color: var(--accent); border-color: var(--outline); background: var(--tint); padding-left: 8px }
+button.add:not(:disabled):hover { background-color: var(--outline); border-color: var(--active-edge); color: var(--highlight) }
 #pushToTalk { min-height: 35px; background: var(--inset); color: var(--muted); border-color: var(--edge);
   gap: 9px; padding: 0 10px; justify-content: flex-start }
 #pushToTalk:hover { background: #282c32; border-color: #464c55; color: var(--text) }
 #pushToTalk svg:last-child { width: 13px; height: 13px }
 #talkKey { margin-left: auto; font-size: 12px; overflow: hidden; text-overflow: ellipsis }
 #pushToTalk.bound { color: var(--text) }
-#pushToTalk.bound #talkKey, #talkHeld { color: var(--gold) }
-#pushToTalk.firing { background: #2b2923; border-color: #947a3e; color: var(--gold) }
+#pushToTalk.bound #talkKey, #talkHeld { color: var(--accent) }
+#pushToTalk.firing { background: var(--tint); border-color: var(--active-edge); color: var(--accent) }
 #talkHeld { font-size: 12px }
 .list { min-height: 0; flex: 1; overflow: auto; overflow-x: hidden; padding: 1px 4px 3px 2px;
   margin: -1px -5px -3px -2px }
 .source { padding: 13px 14px 15px; background: #22252b; border: 1px solid #333841; border-radius: 9px }
 .source + .source { margin-top: 10px }
 .row { gap: 10px; min-width: 0 }
-.source.firing { border-color: #947a3e; background: #2b2923 }
-.source.firing .avatar { color: var(--gold); background: #54452b }
+.source.firing { border-color: var(--active-edge); background: var(--tint) }
+.source.firing .avatar { color: var(--accent); background: var(--outline) }
 .avatar { flex: none; width: 33px; height: 33px; background: #32363e; color: #c3c8d1;
   display: inline-grid; place-items: center; border-radius: 8px }
 .avatar[data-type="mic"] { background: #1f3e3b; color: #75dec0 }
@@ -120,26 +135,26 @@ button.add:not(:disabled):hover { background-color: #ffcc461c; border-color: #82
 .source .icon-button:not(:last-child) { margin-right: -2px }
 .source .icon-button:last-child:is(:hover, :focus-visible) { background: #462926; color: #ff958c }
 #triggerUndo { font-size: 13px; color: var(--muted); flex: none; gap: 6px }
-#undoRemoval { color: var(--gold); min-height: 28px }
+#undoRemoval { color: var(--accent); min-height: 28px }
 #dismissRemoval { height: 28px; min-height: 28px; width: 28px }
 .off .name, .off .avatar, .off .meter { opacity: .54 }
 .level { font-size: 12px; color: var(--muted); white-space: nowrap }
 .source .level { color: var(--text); font-weight: 600 }
-.firing .level { color: var(--gold) }
+.firing .level { color: var(--accent) }
 .meter { position: relative; background: #383e47; height: 8px; border-radius: 3px; margin: 17px 4px 11px }
 .meter::before, .meter::after, .mini::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none }
-.meter::before, .mini::before { transform-origin: left; transform: scaleX(var(--level,0)); background: var(--aqua) }
-.firing .meter::before { background: var(--gold) }
+.meter::before, .mini::before { transform-origin: left; transform: scaleX(var(--level,0)); background: var(--meter) }
+.firing .meter::before { background: var(--accent) }
 .meter::after { background: repeating-linear-gradient(to right, transparent 0 calc(100% / 44 - 2px),
   #22252b calc(100% / 44 - 2px) calc(100% / 44)) }
 .meter input { position: absolute; top: 50%; left: -4px; width: calc(100% + 8px);
   transform: translateY(-50%); z-index: 1; height: 24px; margin: 0; background: transparent; appearance: none }
 .meter input::-webkit-slider-thumb { appearance: none; width: 8px; height: 20px; border: 1.5px solid #16171a;
-  background: var(--gold); border-radius: 3px; box-shadow: 0 0 0 1px #13141660 }
+  background: var(--accent); border-radius: 3px; box-shadow: 0 0 0 1px #13141660 }
 .meter-caption, .chart-caption, .slider-caption { display: flex; justify-content: space-between;
   align-items: center; font-size: 12px; color: var(--muted); gap: 8px }
-.meter-caption output { color: var(--gold); font-weight: 600 }
+.meter-caption output { color: var(--accent); font-weight: 600 }
 .meter-caption { margin: 0 3px; flex-wrap: wrap }
 .meter-caption > span { display: flex; align-items: baseline; gap: 6px }
 .trigger-warning { margin: 8px 3px 0; color: #ffb7af; overflow-wrap: anywhere; user-select: text }
@@ -154,7 +169,7 @@ button.add:not(:disabled):hover { background-color: #ffcc461c; border-color: #82
 .target .avatar { background: #2a2e35 }
 .target .level { text-align: right; min-width: 38px }
 .mini { position: relative; height: 5px; width: 19%; border-radius: 4px; background: #353a41 }
-#exclusions { width: fit-content; align-self: flex-start; min-height: 27px; margin-left: -7px }
+#exclusions { width: fit-content; align-self: flex-start; min-height: 27px }
 .empty { margin: auto; height: 100%; min-height: 96px; display: grid; align-content: center;
   text-align: center; gap: 6px; padding: 8px 12px; color: var(--muted) }
 .empty strong { color: var(--text) }
@@ -165,35 +180,36 @@ button.add:not(:disabled):hover { background-color: #ffcc461c; border-color: #82
   border: 1px solid #30343b; display: flex; flex-direction: column; gap: 6px }
 .chart svg { width: 100%; flex: 1; min-height: 0; height: 70px; display: block }
 .chart .grid { fill: none; stroke: #383d44; vector-effect: non-scaling-stroke }
-.chart .vertical { stroke-dasharray: 3 3; stroke: #5c5041 }
-#line { stroke: var(--gold); stroke-width: 2.4; stroke-linejoin: round; vector-effect: non-scaling-stroke }
+.chart .vertical { stroke-dasharray: 3 3; stroke: var(--outline) }
+#shade stop { stop-color: var(--accent-fill) }
+#line { stroke: var(--accent); stroke-width: 2.4; stroke-linejoin: round; vector-effect: non-scaling-stroke }
 .chart-caption { font-size: 12px }
-#remaining { color: var(--gold); font-weight: 600 }
+#remaining { color: var(--accent); font-weight: 600 }
 #timings { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); column-gap: 28px;
   row-gap: 8px; align-content: space-around }
 .slider { min-width: 0 }
 .slider-caption { font-size: 13px; color: var(--text); font-weight: 550 }
-.slider-caption output { color: var(--gold) }
+.slider-caption output { color: var(--accent) }
 .slider input[type="range"] { appearance: none; margin: 0; height: 21px; display: block; width: 100%;
-  background: linear-gradient(to right,var(--gold) var(--pct),#40454e var(--pct)) center/100% 4px no-repeat }
+  background: linear-gradient(to right,var(--accent) var(--pct),#40454e var(--pct)) center/100% 4px no-repeat }
 .slider input[type="range"]::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px;
-  background-color: var(--gold); border-radius: 50%; box-shadow: 0 1px 3px #0004 }
+  background-color: var(--accent); border-radius: 50%; box-shadow: 0 1px 3px #0004 }
 input[type="range"]:hover { filter: brightness(1.14) }
 .slider:has(:disabled) { opacity: .47 }
 .slider:has(:disabled) input { cursor: default }
 #test { background: #34373e; border-color: #424750 }
-#test svg { color: var(--gold); fill: currentColor; width: 14px; height: 14px }
+#test svg { color: var(--accent); fill: currentColor; width: 14px; height: 14px }
 footer { padding: 0 22px; min-height: 46px; justify-content: space-between; font-size: 12px; color: var(--muted) }
 footer .text-button { margin-right: -8px; font-size: 12px }
 #updateOpen { margin-right: 4px }
-#updateOpen.offer { color: var(--gold); border-color: #55482e; background: #ffcc460b }
+#updateOpen.offer { color: var(--accent); border-color: var(--outline); background: var(--tint) }
 #updateOpen.busy svg { animation: spin 1.4s linear infinite }
 @keyframes spin { to { transform: rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) { #updateOpen.busy svg { animation: none } }
 .status { min-width: 0; flex: 1; white-space: nowrap }
 #lamp { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #797f89 }
-#lamp.on { background: var(--aqua) }
-#lamp.busy { background: var(--gold); box-shadow: 0 0 8px #ffcd4c55 }
+#lamp.on { background: var(--meter) }
+#lamp.busy { background: var(--accent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent) }
 #status { color: #e3e6eb }
 #detail { padding-left: 10px; border-left: 1px solid var(--control) }
 
@@ -204,7 +220,7 @@ dialog::backdrop { background: #080a0dcc }
 #updates { width: min(490px, 94vw); color: var(--text) }
 #updateSummary { padding: 16px; background: var(--inset); border: 1px solid var(--edge); border-radius: 10px }
 #updateVersion { font-weight: 600; color: var(--aqua) }
-#updateSummary.offer #updateVersion { color: var(--gold) }
+#updateSummary.offer #updateVersion { color: var(--accent) }
 #updateSummary.failed #updateVersion { color: #ffb7af }
 #updateState { font-size: 18px; margin: 6px 0 4px }
 #updateInfo { line-height: 1.55 }
@@ -232,16 +248,16 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .picker { display: flex; flex-direction: column; gap: 5px }
 .picker button { justify-content: flex-start; padding: 8px 11px; min-height: 42px; white-space: normal;
   text-align: left; gap: 10px }
-.picker button.on { border-color: var(--gold); color: var(--gold) }
+.picker button.on { border-color: var(--accent); color: var(--accent) }
 .picker button span { flex: 1 }
 .picker button small { font-weight: 400; white-space: nowrap; flex: none }
 .subhead { font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 2px }
 .entry { display: flex; gap: 9px; align-items: center }
 .entry input { flex: 1 }
 .key-binding { display: flex; align-items: center; justify-content: space-between; gap: 10px }
-.key-binding output { color: var(--gold); font-weight: 600; overflow-wrap: anywhere }
+.key-binding output { color: var(--accent); font-weight: 600; overflow-wrap: anywhere }
 .key-binding button { flex: none }
-.key-binding button.listening { border-color: var(--gold); color: var(--gold) }
+.key-binding button.listening { border-color: var(--accent); color: var(--accent) }
 /* Only Settings uses the wide layout. Keep the title, errors and actions
    outside the scrolling content when there are many playback devices. */
 #popup:has(.preferences) { width: min(924px, 96vw); max-height: 95vh; gap: 15px }
@@ -250,9 +266,16 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .preferences { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
 .preferences > * { padding: 15px; background: var(--inset); border: 1px solid var(--edge); border-radius: 10px }
 .settings-title, .update-choice { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 600 }
-.settings-title svg, .update-choice svg { color: var(--gold) }
+.settings-title svg, .update-choice svg { color: var(--accent) }
 .settings-title .setting { flex: 1; font-size: inherit }
-.window-settings > .setting { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--edge) }
+.window-settings > .setting { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--edge) }
+.accent-picker { cursor: default; flex-wrap: wrap }
+.swatches { display: flex; gap: 7px }
+.swatches input { appearance: none; margin: 0; width: 24px; height: 24px; cursor: pointer; border-radius: 50%;
+  border: 1px solid #0002; background: var(--accent-fill); display: grid; place-items: center }
+.swatches input:checked::after { content: ""; width: 5px; height: 10px; border: solid #181b20;
+  border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg) }
+.swatches input:is(:hover, :focus-visible) { outline: 2px solid var(--text); outline-offset: 1px }
 .update-choice { grid-column: 1 / -1 }
 .update-choice span { flex: 1 }
 .update-choice small { margin-top: 2px; font-weight: 400 }
@@ -265,7 +288,7 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .output-devices > summary:hover { background: var(--soft) }
 .output-devices > summary span { flex: 1; min-width: 0 }
 .output-devices > summary small { margin-top: 2px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
-.output-devices > summary svg:first-child, .output-devices:has(input:checked) .rule-count { color: var(--gold) }
+.output-devices > summary svg:first-child, .output-devices:has(input:checked) .rule-count { color: var(--accent) }
 .output-devices > summary svg:last-child { color: var(--muted) }
 .output-devices[open] > summary svg:last-child { transform: rotate(180deg) }
 .output-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 14px;
@@ -276,12 +299,12 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .output-list::before { content: ""; position: absolute; inset: 0 auto 0 -15px; border-left: 1px solid var(--edge) }
 .output-devices p { margin-top: 7px }
 .output-pair { margin-top: 10px }
-.output-pair > summary { color: var(--gold); font-size: 13px; font-weight: 600; cursor: pointer; padding: 3px 0 }
+.output-pair > summary { color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; padding: 3px 0 }
 .output-pair > summary:hover { text-decoration: underline }
 .pair-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px; margin-top: 6px }
 .pair-field strong { font-size: 13px }
 .pair-field select { grid-column: 1 / -1; width: 100%; background: var(--panel); text-overflow: ellipsis }
-.pair-field button, .output-pair > button { color: var(--gold); font-size: 12px; min-height: 27px }
+.pair-field button, .output-pair > button { color: var(--accent); font-size: 12px; min-height: 27px }
 .output-pair > button { margin: 6px 0 0 -7px }
 .pair-notice { margin-top: 7px; line-height: 1.5 }
 .output-device { display: grid; align-items: baseline; grid-template-columns: minmax(0, 1fr) auto; gap: 7px }
@@ -300,19 +323,20 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .sound-style select { width: max(48%, 145px); max-width: 65% }
 .cue-preview { display: flex; gap: 8px }
 .cue-preview button { flex: 1; padding: 0 6px }
-.cue-preview svg { width: 13px; height: 13px; fill: currentColor; color: var(--gold) }
+.cue-preview svg { width: 13px; height: 13px; fill: currentColor; color: var(--accent) }
 .cue-preview button:first-child svg { color: var(--aqua) }
 @media (max-height: 685px), (max-width: 850px) {
-  #popup:has(.preferences) { padding: 14px; gap: 11px }
+  #popup:has(.preferences) { padding: 12px 14px; gap: 10px }
   #popup:has(.preferences) #content { gap: 8px }
   .preferences { gap: 10px }
   .preferences > * { padding: 9px 12px }
   .output-devices > summary { padding: 9px 12px; margin: -9px -12px }
-  .window-settings > .setting { margin-top: 7px; padding-top: 7px }
+  .window-settings > .setting { margin-top: 6px; padding-top: 6px }
+  .optional-hint small { display: none }
   .shortcut-controls { gap: 9px }
   .update-choice select { padding-inline: 6px }
 }
-@media (max-width: 739px) {
+@media (max-width: 619px) {
   .preferences, .output-layout:has(.output-list:not([hidden])) { grid-template-columns: minmax(0, 1fr); gap: 12px }
   .output-list::before { display: none }
   .update-choice { flex-wrap: wrap }
@@ -320,7 +344,7 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 }
 .mouse-keys { display: flex; gap: 7px }
 .mouse-keys button { flex: 1; padding: 0 5px }
-.mouse-keys button[aria-pressed="true"] { border-color: #947a3e; color: var(--gold); background: #2b2923 }
+.mouse-keys button[aria-pressed="true"] { border-color: var(--active-edge); color: var(--accent); background: var(--tint) }
 
 @media (max-width:900px), (max-height:690px) {
   :root { --pad: 13px; --gap: 11px }
@@ -348,18 +372,51 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 @media (max-width:760px) {
   #diagnosticsOpen span { display: none }
   #diagnosticsOpen { width: 32px; padding: 0 }
-}
-@media (max-width:700px) {
-  body { height: auto; min-height: 100vh }
-  main { display: flex; flex-direction: column }
-  .list { max-height: 320px; flex: auto }
-  .response-grid { grid-template-columns: 1fr }
-  .chart { min-height: 105px }
   .master { padding-left: 9px }
   .profile-button { min-width: 0; max-width: 27vw }
   .brand { margin-right: 0 }
   .tools { gap: 1px }
   .tools button { font-size: 12px; padding: 0 6px }
+  .row { gap: 5px }
+  .target .mini { width: 13% }
+  .mode button { padding-inline: 4px }
+  .target-tools button { padding-inline: 5px; font-size: 12px; gap: 4px }
+  .meter-caption { margin: 0; gap: 4px }
+  .meter-caption > span { gap: 3px }
+  .swatches { gap: 5px }
+  .preferences .key-binding button { padding-inline: 5px }
+  .shortcut-controls output { font-size: 13px }
+}
+/* Keep both panes and all response controls visible on small and high-DPI
+   displays. Only the lists scroll as more triggers and targets appear. */
+@media (max-height:570px) and (min-width:620px) {
+  :root { --pad: 8px; --gap: 8px }
+  header { min-height: 48px }
+  .brand img { width: 34px; height: 34px }
+  main { padding: 8px 9px 0; grid-template-rows: minmax(0, 1fr) auto }
+  .panel { min-height: 0; gap: 6px }
+  .panel-head button, #pushToTalk { min-height: 29px }
+  .mode button { min-height: 23px }
+  .source { padding: 4px 8px }
+  .source + .source { margin-top: 4px }
+  .source .meter { margin: 7px 4px 5px; height: 6px }
+  .source .meter input::-webkit-slider-thumb { height: 16px }
+  .target { padding-block: 4px; min-height: 42px }
+  .response { gap: 4px }
+  .chart { min-height: 76px; padding-block: 5px }
+  .chart svg { height: 44px }
+  .slider input[type="range"] { height: 18px }
+  footer { min-height: 32px }
+  #message { max-height: 44px; padding-block: 3px }
+  dialog { padding: 13px }
+  dialog[open] { gap: 11px }
+}
+@media (max-width:619px) {
+  body { height: auto; min-height: 100vh }
+  main { display: flex; flex-direction: column }
+  .list { max-height: 320px; flex: auto }
+  .response-grid { grid-template-columns: 1fr }
+  .chart { min-height: 105px }
   .response .panel-head { flex-wrap: wrap }
 }
 @media (max-width:480px) {

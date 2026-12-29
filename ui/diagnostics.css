@@ -18,7 +18,7 @@
   background: #192825; border: 1px solid #314740; border-radius: 9px;
   padding: 11px 17px; --signal: var(--aqua);
 }
-.diag-summary.active { --signal: var(--gold); background: #2b2923; border-color: #54462c }
+.diag-summary.active { --signal: var(--accent); background: var(--tint); border-color: var(--active-edge) }
 .diag-summary.paused { --signal: var(--muted); background: var(--inset); border-color: var(--edge) }
 .diag-summary::before { content: ""; width: 3px; height: 31px; background: var(--signal); border-radius: 2px }
 .diag-summary .copy { padding-left: 3px; white-space: normal }
@@ -33,9 +33,9 @@
   border-radius: 5px 5px 0 0; padding: 0 12px;
 }
 .diag-tabs button:hover:not(:disabled) { background: #ffffff07 }
-.diag-tabs button[aria-selected="true"] { color: var(--gold); box-shadow: inset 0 -2px var(--gold) }
+.diag-tabs button[aria-selected="true"] { color: var(--accent); box-shadow: inset 0 -2px var(--accent) }
 .diag-tabs span { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: #ffffff0e }
-.diag-tabs [aria-selected="true"] span { background: #ffcd4c16 }
+.diag-tabs [aria-selected="true"] span { background: var(--tint) }
 .diag-strip .text-button { font-size: 12px }
 .diag-strip .text-button svg { width: 15px; height: 15px }
 .diag-pane { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; user-select: text }
@@ -60,10 +60,10 @@
 .diag-pane [data-tab="events"] th:nth-child(3) { width: 143px }
 .diag-pane [data-tab="events"] th:last-child { width: 88px }
 .diag-pane [data-tab="events"] td:first-child { color: var(--muted); font-size: 12px }
-.diag-pane [data-tab="events"] td:last-child { color: var(--gold); font-weight: 600 }
+.diag-pane [data-tab="events"] td:last-child { color: var(--accent); font-weight: 600 }
 .diag-event { display: flex; gap: 10px; align-items: center }
 .diag-event::before { content: ""; flex: none; background: #a7aeff; width: 7px; height: 7px; border-radius: 50% }
-.diag-event[data-kind="trigger"]::before { background: var(--gold) }
+.diag-event[data-kind="trigger"]::before { background: var(--accent) }
 .diag-event[data-kind="ducking"]::before { background: var(--aqua) }
 .diag-event[data-kind="device"]::before { background: #77bbfc }
 .diag-event strong { flex: none }
@@ -75,7 +75,7 @@
 .diag-pane [data-tab="devices"] th:first-child { width: 58% }
 .diag-pane [data-tab="devices"] th:last-child { width: 25% }
 .diag-pane [data-tone="active"] td:nth-child(2), .diag-pane [data-tone="active"] td:nth-child(3),
-.diag-pane [data-tone="changed"] td:last-child { color: var(--gold); font-weight: 600 }
+.diag-pane [data-tone="changed"] td:last-child { color: var(--accent); font-weight: 600 }
 .diag-pane [data-tone="warning"] td:nth-child(2) { color: #ffb7af }
 .diag-pane [data-tone="default"] td:last-child { color: var(--aqua) }
 .diag-footer { padding-top: 13px; border-top: 1px solid var(--edge); color: var(--muted) }
@@ -90,6 +90,9 @@
   .diag-footer { padding-top: 10px }
 }
 @media (max-width: 650px) {
+  #diagnostics { padding: 10px 12px }
+  .diag-pane table { min-width: 540px }
+  .diag-pane th, .diag-pane td { padding-inline: 6px }
   .diag-tabs { gap: 1px }
   .diag-tabs button { padding-inline: 6px }
   .diag-tabs span, .diag-strip .text-button svg, .diag-footer > svg { display: none }
