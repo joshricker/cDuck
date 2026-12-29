@@ -35,6 +35,10 @@ for (const [, file] of html.matchAll(/<script src="([^"]+)"/g)) {
 const defaults = vm.runInContext('JSON.stringify(blankProfile("Default"))', context);
 assert.deepEqual(JSON.parse(defaults), settings.profiles[settings.active]);
 assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(defaultToggleKey)', context)), settings.toggleKey);
+assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify(indicatorDefaults)', context)), settings.indicator);
+assert.equal(vm.runInContext('indicatorLayout(indicatorDefaults)', context), 'Full');
+assert.equal(vm.runInContext('indicatorLayout({...indicatorDefaults, title:false, source:false, bar:false})', context), 'Compact');
+assert.equal(vm.runInContext('indicatorLayout({...indicatorDefaults, icon:false})', context), 'Custom');
 controls.get('settings').onclick();
 controls.get('enable').onchange({ target: { checked: false } });
 controls.get('test').onclick();

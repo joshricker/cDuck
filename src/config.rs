@@ -40,7 +40,62 @@ pub struct Settings {
     #[serde(default)]
     pub show_indicator: bool,
     #[serde(default)]
+    pub indicator: IndicatorStyle,
+    #[serde(default)]
     pub updates: UpdateMode,
+}
+
+/// Global desktop preferences. Coordinates are percentages of the free
+/// space after the indicator and its edge inset have been accounted for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct IndicatorStyle {
+    pub icon: bool,
+    pub title: bool,
+    pub source: bool,
+    pub amount: bool,
+    pub bar: bool,
+    pub primary: bool,
+    pub scale: u8,
+    pub opacity: u8,
+    pub background: u8,
+    pub x: u8,
+    pub y: u8,
+    pub inset: u8,
+}
+
+impl Default for IndicatorStyle {
+    fn default() -> Self {
+        Self {
+            icon: true,
+            title: true,
+            source: true,
+            amount: true,
+            bar: true,
+            primary: false,
+            scale: 80,
+            opacity: 90,
+            background: 65,
+            x: 100,
+            y: 100,
+            inset: 16,
+        }
+    }
+}
+
+impl IndicatorStyle {
+    pub fn normalized(mut self) -> Self {
+        if !self.title && !self.source && !self.amount && !self.bar {
+            self.icon = true;
+        }
+        self.scale = self.scale.clamp(50, 160);
+        self.opacity = self.opacity.clamp(10, 100);
+        self.background = self.background.min(100);
+        self.x = self.x.min(100);
+        self.y = self.y.min(100);
+        self.inset = self.inset.min(100);
+        self
+    }
 }
 
 // Rules stay on this PC. Only the endpoint ID identifies a device. The name
@@ -213,6 +268,7 @@ impl Default for Settings {
             light_theme: false,
             accent: Accent::default(),
             show_indicator: false,
+            indicator: IndicatorStyle::default(),
             updates: UpdateMode::default(),
             profiles: vec![Profile {
                 name: "Default".into(),
@@ -320,6 +376,11 @@ impl Settings {
         if self.profiles.len() > MAX_PROFILES || self.active >= self.profiles.len() {
             return Err(invalid("Select a valid profile (up to 32 profiles)."));
         }
+        if self.indicator != self.indicator.normalized() {
+            return Err(invalid(
+                "Keep at least one indicator detail and check the size, opacity and position.",
+            ));
+        }
         if self.output_rules.len() > MAX_OUTPUT_RULES {
             return Err(invalid(
                 "Too many saved output devices. Remove an unused rule.",
@@ -368,7 +429,10 @@ impl Settings {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(e) => return Err(e),
         };
-        let settings: Self = serde_json::from_slice(&bytes).map_err(|e| invalid(&e.to_string()))?;
+        let mut settings: Self =
+            serde_json::from_slice(&bytes).map_err(|e| invalid(&e.to_string()))?;
+        // A hand-edited display setting should not stop audio control.
+        settings.indicator = settings.indicator.normalized();
         settings.validate()?;
         Ok(settings)
     }
@@ -396,6 +460,60 @@ pub fn state_dir() -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_indicator_toggle_survives_and_style_can_be_saved_independently() {
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy["showIndicator"] = true.into();
+        legacy.as_object_mut().unwrap().remove("indicator");
+        let mut settings: Settings = serde_json::from_value(legacy).unwrap();
+        assert!(settings.show_indicator);
+        assert_eq!(settings.indicator, IndicatorStyle::default());
+        settings.indicator = serde_json::from_str(
+            r#"{"opacity":25,"background":0,"icon":false,"primary":true,"x":15}"#,
+        )
+        .unwrap();
+        assert!(settings.indicator.source);
+        assert_eq!(settings.indicator.y, 100);
+        settings.show_indicator = false;
+        assert!(settings.validate().is_ok());
+        let bytes = serde_json::to_vec(&settings).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Settings>(&bytes).unwrap(),
+            settings
+        );
+    }
+
+    #[test]
+    fn normalize_out_of_range_or_empty_indicator() {
+        let bad = IndicatorStyle {
+            icon: false,
+            title: false,
+            source: false,
+            amount: false,
+            bar: false,
+            opacity: 0,
+            background: 255,
+            scale: 20,
+            x: 240,
+            y: 150,
+            inset: 101,
+            primary: true,
+        };
+        let good = bad.normalized();
+        assert!(good.icon && !good.source && !good.title && !good.amount && !good.bar);
+        assert_eq!((good.opacity, good.background, good.scale), (10, 100, 50));
+        assert_eq!((good.x, good.y, good.inset), (100, 100, 100));
+        assert_eq!(good.normalized(), good);
+        assert!(
+            Settings {
+                indicator: bad,
+                ..Settings::default()
+            }
+            .validate()
+            .is_err()
+        );
+    }
 
     #[test]
     fn appearance_is_optional_for_older_settings_and_kept_across_restarts() {

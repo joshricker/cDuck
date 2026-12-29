@@ -1,6 +1,6 @@
 [package]
 name = "cduck"
-version = "0.9.8"
+version = "0.9.9"
 edition = "2024"
 description = "Automatic audio ducking for Windows voice chat"
 # Additional permission under GPL section 7 in WEBVIEW2-EXCEPTION.txt.
@@ -11,6 +11,7 @@ include = [
     "ui/app.js", "ui/index.html", "ui/style.css",
     "ui/diagnostics.js", "ui/diagnostics.css",
     "ui/desktop.js", "ui/desktop.css",
+    "ui/indicator.js", "ui/indicator.css",
     "ui/duck.svg", "ui/duck.base64", "ui/duck.ico", "ui/duck.rgba",
     "tools/build-icon.rs", "tools/notices.ps1", "tools/package.ps1", "tools/source.ps1",
     "tools/webview2-rs-LICENSE",
@@ -21,6 +22,7 @@ include = [
     "docs/images/cduck.png", "docs/images/isolation.png", "docs/images/mic.png", "docs/images/push.png",
     "docs/images/diagnostics.png", "docs/images/compact.png", "docs/images/recovery.png",
     "docs/images/settings.png", "docs/images/outputs.png", "docs/images/indicator.png",
+    "docs/images/indicator-settings.png",
 ]
 publish = false
 

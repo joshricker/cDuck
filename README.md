@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/joshricker/cDuck/releases/latest"><img src="docs/images/windows.svg" alt="Download for Windows x64"></a>
-  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.9.8"></a>
+  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.9.9"></a>
   <a href="LICENSE"><img src="docs/images/license.svg" alt="GNU GPL v3 only"></a>
 </p>
 
@@ -21,6 +21,9 @@ using v0.9.5? Open **Updates** in cDuck to upgrade and keep your profiles.
 
 *In this example Discord stays at full volume. An 80% reduction takes
 Apex Rally from 100% to 20% and Pulse Music from 60% to 12%.*
+
+**In development for v0.9.9** · [Customize the on-screen indicator](docs/GUIDE.md#customize-the-indicator)
+with a smaller layout, a transparent background and your choice of screen position.
 
 ## New in v0.9.8
 

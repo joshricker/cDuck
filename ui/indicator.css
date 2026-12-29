@@ -1,0 +1,97 @@
+/* GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission. */
+.indicator-option { gap: 7px; cursor: default }
+.indicator-option label { flex: 1; cursor: pointer }
+.indicator-option button.text-button { color: var(--accent); font-size: 12px; min-height: 20px; padding: 0 4px }
+
+#popup:has(.indicator-editor) { width: min(780px, 96vw); max-height: 96vh; gap: 14px }
+#popup:has(.indicator-editor) #actions button:first-child { margin-right: auto }
+#popup:has(.indicator-editor) .primary { min-width: 80px }
+.indicator-editor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
+.indicator-toolbar, .indicator-stage, .indicator-hint, .indicator-details { grid-column: 1 / -1 }
+.indicator-toolbar, .indicator-details, .indicator-choices, .indicator-choices label {
+  display: flex; align-items: center; gap: 12px }
+.indicator-toolbar { justify-content: space-between }
+.indicator-toolbar .setting { font-weight: 550; flex-direction: row-reverse; gap: 9px }
+.indicator-demo svg { color: var(--accent); width: 15px; height: 15px }
+.indicator-hint { text-align: center; margin-top: -5px }
+
+/* A stylized landscape gives both light and dark areas for checking opacity.
+   Only the indicator is rendered by Windows. The scenery is local CSS. */
+.indicator-stage {
+  position: relative; height: 156px; isolation: isolate; border-radius: 10px; overflow: hidden;
+  cursor: crosshair; touch-action: none; background:
+    radial-gradient(circle at 69% 57%, #ffe5b3 0 23px, transparent 24px),
+    radial-gradient(ellipse at 69% 102%, #ffb17d 0%, #db839066 42%, transparent 69%),
+    linear-gradient(175deg, #232f5c, #62659a 41%, #bf8396 75%, #ffc98b) }
+.indicator-stage::before, .indicator-stage::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1 }
+.indicator-stage::before { background: linear-gradient(155deg, #39467e, #705580 70%, #504068);
+  clip-path: polygon(0 49%, 10% 39%, 17% 62%, 23% 54%, 30% 65%, 39% 41%,
+    44% 53%, 47% 50%, 55% 67%, 59% 62%, 65% 73%, 70% 65%, 76% 67%,
+    86% 42%, 90% 49%, 98% 29%, 100% 34%, 100% 100%, 0 100%) }
+.indicator-stage::after { background: linear-gradient(165deg, #131f3b, #35335c 68%, #181e38);
+  clip-path: polygon(0 35%, 5% 49%, 10% 54%, 14% 62%, 20% 70%, 27% 68%,
+    32% 79%, 40% 70%, 52% 90%, 62% 85%, 71% 91%, 79% 70%, 83% 73%,
+    91% 63%, 100% 42%, 100% 100%, 0 100%) }
+.indicator-area { position: absolute }
+.indicator-area img { position: absolute; max-width: min(var(--width, 100%), 100%); max-height: 100%; cursor: grab }
+.indicator-stage:active, .indicator-stage:active img { cursor: grabbing }
+.indicator-stage > span { position: absolute; inset: 38% auto auto 33%; color: white; background: #10131acc;
+  padding: 6px 13px; border-radius: 6px }
+
+.indicator-details, .indicator-controls { border-radius: 10px; border: 1px solid var(--edge); background: var(--inset) }
+.indicator-details { padding: 10px 14px; gap: 18px }
+.indicator-editor select { background: var(--panel); font-size: 13px; min-height: 31px; padding: 0 7px }
+.indicator-choices { flex: 1; flex-wrap: wrap; justify-content: space-between; gap: 8px 11px }
+.indicator-choices label { cursor: pointer; gap: 6px; font-size: 13px; font-weight: 500 }
+.indicator-choices input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent-fill) }
+.indicator-choices :disabled, .indicator-choices label:has(:disabled) { cursor: default }
+.indicator-controls { display: grid; gap: 9px; align-content: start; min-width: 0; padding: 12px 15px }
+.indicator-controls .settings-title { min-height: 31px; font-size: 14px; padding-bottom: 9px;
+  border-bottom: 1px solid var(--edge); box-sizing: content-box }
+.indicator-controls select { margin-left: auto }
+.indicator-controls small { line-height: 1.45 }
+.indicator-placement { display: flex; gap: 15px; align-items: center }
+.indicator-axes { flex: 1; min-width: 0; display: grid; gap: 9px }
+.indicator-anchors { position: relative; flex: none; display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 2px; padding: 3px; border: 1px solid var(--control); border-radius: 8px; background: var(--panel) }
+.indicator-editor .indicator-anchors button { border: 1px solid transparent; background: none; padding: 0;
+  width: 32px; height: 26px; min-height: 0; border-radius: 5px; color: var(--muted) }
+.indicator-anchors button::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+.indicator-editor .indicator-anchors button:hover { background: var(--soft); color: var(--text) }
+.indicator-editor .indicator-anchors button[aria-pressed="true"] { border-color: var(--active-edge);
+  color: var(--accent); background: var(--tint) }
+.indicator-anchors [aria-pressed="true"]::after { border-radius: 2px; width: 14px; height: 8px }
+
+@media (max-height: 690px), (max-width: 805px) {
+  #popup:has(.indicator-editor) { padding: 12px 14px; gap: 10px }
+  .indicator-editor { gap: 9px }
+  .indicator-stage { height: 116px }
+  .indicator-controls, .indicator-details { padding: 8px 10px }
+  .indicator-choices label { font-size: 12px; gap: 4px }
+  .indicator-controls, .indicator-axes { gap: 6px }
+  .indicator-placement, .indicator-details { gap: 9px }
+  .indicator-controls .settings-title { padding-bottom: 6px }
+  .indicator-editor .indicator-anchors button { width: 28px; height: 24px }
+}
+@media (max-width: 700px) {
+  .indicator-details { padding: 6px 8px }
+  .indicator-choices { gap: 5px }
+  .indicator-details select { padding-inline: 4px; font-size: 12px }
+}
+@media (max-height: 550px) {
+  #popup:has(.indicator-editor) { padding: 9px 12px; gap: 6px }
+  .indicator-editor { gap: 7px }
+  .indicator-stage { height: 80px }
+  .indicator-hint, .indicator-controls small { display: none }
+  .indicator-controls { padding-block: 5px; gap: 4px }
+  .indicator-controls .settings-title { padding-bottom: 4px; min-height: 27px }
+  .indicator-editor select { min-height: 27px }
+  .indicator-editor .indicator-anchors button { height: 21px }
+}
+@media (max-width: 619px) {
+  .indicator-editor { grid-template-columns: minmax(0, 1fr) }
+  .indicator-toolbar { flex-wrap: wrap; gap: 5px }
+  .indicator-details { flex-wrap: wrap }
+  .indicator-choices { flex-basis: 100%; justify-content: flex-start }
+}

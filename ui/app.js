@@ -112,6 +112,7 @@ function slider(obj, key, label, min, max, unit, edit, commit) {
     input.style.setProperty('--pct', 100 * (n - min) / (max - min) + '%');
   }
   input.onchange = commit ?? null;
+  input.setReading = n => { input.value = n; refresh(n); };
   refresh(obj[key]);
   title.append(value);
   box.append(title, input);
@@ -1069,7 +1070,8 @@ function preferences({enabled, moved, temporary, error}) {
   if ($('popup').open) return;
   const draft = {
     hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, soundStyle: 'glass',
-    outputSwitching: false, accent: 'gold', showIndicator: false, ...settings
+    outputSwitching: false, accent: 'gold', showIndicator: false, ...settings,
+    indicator: {...indicatorDefaults, ...settings.indicator}
   };
   // Preview both appearance controls without writing to the saved profile.
   // A device switch can redraw the window while Preferences is still open.
@@ -1124,24 +1126,44 @@ function preferences({enabled, moved, temporary, error}) {
   if (!error && !moved && !temporary) start.classList.add('optional-hint');
   const minimized = option('startMinimized', 'Start minimized', 'Open directly in the system tray.');
   minimized.classList.add('optional-hint');
+  const indicator = element('div', 'setting indicator-option');
+  const enabledIndicator = toggle('Show on-screen ducking indicator', draft.showIndicator, on => {
+    draft.showIndicator = on;
+  });
+  const customize = button('Customize', () => {
+    const scroll = $('content').scrollTop;
+    editIndicator(draft, commit, () => {
+      enabledIndicator.checked = draft.showIndicator;
+      showSettings();
+      $('content').scrollTop = scroll;
+      customize.focus({preventScroll: true});
+    });
+  }, 'text-button');
+  customize.title = 'Customize the on-screen indicator';
+  const label = element('label', '', 'On-screen indicator');
+  enabledIndicator.id = label.htmlFor = 'showIndicator';
+  indicator.append(label, customize, enabledIndicator);
   general.append(title,
     start, minimized,
     option('closeToTray', 'Close to system tray'),
     option('minimizeToTray', 'Minimize to system tray'),
-    option('showIndicator', 'Show on-screen ducking indicator'),
+    indicator,
     setting('Light theme', draft.lightTheme, on => { draft.lightTheme = on; applyAppearance(); }),
     accentPicker(draft));
   const grid = element('div', 'preferences');
   grid.append(general, shortcutSettings(draft, commit), updates, outputSettings(draft));
-  dialog('Settings', [
-    grid,
-    element('small', 'license-note', '© 2026 Codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
-      + 'No warranty. See LICENSE and WEBVIEW2-EXCEPTION.txt.')
-  ], [
-    button('Quit cDuck', () => send('quit'), 'danger'),
-    cancel(),
-    commit
-  ]);
+  function showSettings() {
+    dialog('Settings', [
+      grid,
+      element('small', 'license-note', '© 2026 Codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
+        + 'No warranty. See LICENSE and WEBVIEW2-EXCEPTION.txt.')
+    ], [
+      button('Quit cDuck', () => send('quit'), 'danger'),
+      cancel(),
+      commit
+    ]);
+  }
+  showSettings();
 }
 
 function editProfile(mode) {
@@ -1277,7 +1299,7 @@ window.cduckPreferences = preferences;
 window.cduckOutputProfile = index => {
   if (!settings?.profiles[index] || settings.active === index) return;
   // Profile editors hold references to the old profile. Global settings can stay open.
-  if ($('popup').open && !$('content').querySelector('.output-devices')) close();
+  if ($('popup').open && !$('content').querySelector('.output-devices, .indicator-editor')) close();
   clearTriggerUndo();
   settings.active = index;
   render();

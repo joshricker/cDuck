@@ -1,5 +1,19 @@
 # cDuck changelog
 
+## 0.9.9 (unreleased)
+
+- [Customize the on-screen indicator](docs/GUIDE.md#customize-the-indicator)
+  in Settings. Keep just the duck, the reduction percentage or the bar,
+  or choose any combination of the five details. Hide **Source** to keep
+  app names out of the indicator when sharing your screen.
+- Drag the sample to place it, snap to one of nine positions or fine-tune
+  the spacing. Follow the active display or use the primary display.
+- Adjust size, overall opacity and background opacity independently. Try
+  the result on your desktop for five seconds without changing any volumes.
+- Your on/off setting carries over. The new default appearance uses 80%
+  size, 90% overall opacity and 65% background opacity. To recreate the
+  previous size and opacity, set all three to 100%.
+
 ## 0.9.8
 
 This release includes the reliability improvements from the v0.9.6

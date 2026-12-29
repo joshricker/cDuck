@@ -18,7 +18,8 @@ either side of the conversation can lower the game.
 
 cDuck runs as a standalone Windows x64 executable. It uses the
 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-The screenshots in this guide show v0.9.8 with sample apps and devices.
+The screenshots show v0.9.8 with sample apps and devices, except for the
+v0.9.9 indicator editor.
 
 1. Download the ZIP ending in **-windows-x64.zip** from the
    [latest release](https://github.com/joshricker/cDuck/releases/latest).
@@ -88,6 +89,36 @@ To save memory, **Start minimized** leaves the window unloaded until you
 open it. After 10 seconds in the tray, cDuck can unload the window again
 if no dialog or **Undo** is open. Reopening it can take a moment.
 The tray controls, shortcuts and audio rules stay active throughout.
+
+### Customize the indicator
+
+Available in the **v0.9.9 development build**. Open **Settings → On-screen
+indicator → Customize**. For a small cue that leaves your game visible,
+choose **Icon only**, set **Size** to **55%** and slide **Background
+opacity** to **0%**. Turn on **Show while ducking** and click **Save**.
+
+![Indicator editor with a draggable Discord sample, layout choices, opacity sliders and a nine-position grid](images/indicator-settings.png)
+
+- **What appears.** Start with a preset or pick any combination of the
+  duck icon, “Ducking” label, source, reduction percentage and level bar.
+  **Compact** keeps just the duck and percentage. Hide **Source** if you
+  share your screen. The percentage shows how much cDuck is reducing the
+  volume, so an 80% reduction leaves 20% of the original level.
+- **Appearance.** Adjust the size from 50% to 160%. **Overall opacity**
+  affects everything, including the text. **Background opacity** affects
+  just the panel behind it.
+- **Position.** Drag the sample in the picture or click one of the nine
+  dots. Fine-tune with **Horizontal**, **Vertical** and **Edge spacing**.
+  **Active display** follows the foreground app. Choose **Primary display**
+  to keep the indicator on your main screen.
+- **Try it.** **Preview on screen** shows a Discord example for five
+  seconds without changing your audio, even with **Show while ducking**
+  off. Adjust a control to update the preview or click **Stop preview**.
+
+**Back to settings** keeps your edits until you save or cancel. **Reset
+to defaults** restores the full layout at 80% size, 90% overall opacity
+and 65% background opacity in the bottom right. It leaves the on/off
+switch alone. The saved appearance applies to all profiles.
 
 ## Read the meters
 

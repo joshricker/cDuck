@@ -211,12 +211,17 @@ fn encode(icon: Owned<HICON>) -> Option<String> {
     if pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
         return None;
     }
+    png_url(SIZE as u32, SIZE as u32, &pixels)
+}
+
+pub(crate) fn png_url(width: u32, height: u32, pixels: &[u8]) -> Option<String> {
     let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, SIZE as u32, SIZE as u32);
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Fast);
     let mut writer = encoder.write_header().ok()?;
-    writer.write_image_data(&pixels).ok()?;
+    writer.write_image_data(pixels).ok()?;
     writer.finish().ok()?;
     Some(format!(
         "data:image/png;base64,{}",

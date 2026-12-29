@@ -120,7 +120,8 @@ update the SDK version and SHA-256 in `tools/notices.ps1`.
 | `src/shortcut.rs` | Validates the toggle key and registers the Windows shortcut. |
 | `src/desktop/cue.rs` | Generates and plays the selected shortcut sounds locally. |
 | `src/desktop/indicator.rs` | Renders tray states and the tooltip with the active trigger, reduction and profile. |
-| `src/desktop/overlay.rs` | Draws the optional, click-through ducking indicator on the active monitor. |
+| `src/desktop/overlay.rs` | Renders the click-through indicator and its preview at the selected scale, opacity and position. |
+| `ui/indicator.js`, `ui/indicator.css` | Edit the indicator layout and position, preview it on the desktop and save with Settings. |
 | `src/desktop/display.rs` | Fits the desktop window to the display work area as scaling changes. |
 | `src/desktop/power.rs` | Forwards sleep, resume and shutdown notifications to the audio worker. |
 | `src/worker/outputs.rs` | Tracks playback endpoints and applies optional rules on a default output change. |
@@ -211,11 +212,19 @@ display with a different scale and expand it. Check that the controls
 stay on screen. Try each accent in both themes, cancel and save, then
 reopen Settings to check the saved values.
 
-With the default Gold accent and **Show on-screen ducking indicator**
+With the default Gold accent and **On-screen indicator**
 off, click **Preview for 2s**. Check the trigger, reduction and profile in
 the tray tooltip. Enable the indicator and repeat. Verify that it uses the
 saved accent, follows the active monitor, passes clicks through, leaves
 focus alone and disappears on idle.
+
+In **Settings → On-screen indicator → Customize**, try **Icon only** with
+zero background opacity. Drag the sample, then use **Preview on screen**.
+Check that it updates as you move it, times out after five seconds and
+leaves audio alone. Cancel and check that the old settings return. Save a
+custom layout with **Source** hidden, restart and check it again. With two
+displays, try both display options and different Windows scale factors.
+
 Check an installed Discord client's icon before joining a call and again
 after restarting Discord.
 

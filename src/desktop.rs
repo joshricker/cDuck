@@ -61,6 +61,8 @@ fn document() -> String {
         .replace(r#"<link rel="stylesheet" href="style.css">"#, concat!("<style>", include_str!("../ui/style.css"), "</style>"))
         .replace(r#"<link rel="stylesheet" href="diagnostics.css">"#, concat!("<style>", include_str!("../ui/diagnostics.css"), "</style>"))
         .replace(r#"<link rel="stylesheet" href="desktop.css">"#, concat!("<style>", include_str!("../ui/desktop.css"), "</style>"))
+        .replace(r#"<link rel="stylesheet" href="indicator.css">"#, concat!("<style>", include_str!("../ui/indicator.css"), "</style>"))
+        .replace(r#"<script src="indicator.js"></script>"#, concat!("<script>", include_str!("../ui/indicator.js"), "</script>"))
         .replace(r#"<script src="desktop.js"></script>"#, concat!("<script>", include_str!("../ui/desktop.js"), "</script>"))
         .replace(r#"<script src="app.js"></script>"#, concat!("<script>", include_str!("../ui/app.js"), "</script>"))
         .replace(r#"<script src="diagnostics.js"></script>"#, concat!("<script>", include_str!("../ui/diagnostics.js"), "</script>"))
@@ -221,11 +223,32 @@ enum DesktopEvent {
     CanUnload(Instant),
 }
 
+// A visual sample never enters the audio worker, tray state or diagnostics.
+#[derive(serde::Deserialize)]
+struct IndicatorSample {
+    style: config::IndicatorStyle,
+    accent: config::Accent,
+    id: u32,
+    screen: bool,
+}
+
+impl IndicatorSample {
+    const SOURCE: &'static str = "Discord";
+    const DURATION: Duration = Duration::from_secs(5);
+
+    fn image(&self, percent: u8) -> Option<String> {
+        let (width, height, pixels) =
+            overlay::preview(self.style, Self::SOURCE, percent, self.accent.rgb())?;
+        crate::app_icons::png_url(width, height, &pixels)
+    }
+}
+
 struct Desktop {
     worker: Worker,
     updater: updates::Updater,
     tray: Tray,
     overlay: overlay::Overlay,
+    indicator_sample: Option<(IndicatorSample, Instant)>,
     indicator_error: Option<String>,
     view: Option<WebView>,
     context: WebContext,
@@ -381,6 +404,9 @@ impl Desktop {
 
     fn sync_visibility(&mut self) {
         let foreground = self.window.is_visible() && !self.window.is_minimized();
+        if !foreground {
+            self.indicator_sample = None;
+        }
         if self.view.is_some() && self.ready && !self.window.is_visible() {
             if self.hidden_since.is_none() {
                 let since = Instant::now();
@@ -623,6 +649,26 @@ impl Desktop {
                     self.show();
                 }
             }
+            Some("previewIndicator") => {
+                self.indicator_sample = None;
+                self.indicator_error = None;
+                if self.foreground
+                    && let Ok(mut sample) = serde_json::from_value::<IndicatorSample>(command)
+                {
+                    sample.style = sample.style.normalized();
+                    let image = sample.image(self.worker.settings.profile().reduction as u8);
+                    self.script(&format!(
+                        "window.cduckIndicatorPreview?.({}, {})",
+                        sample.id,
+                        json!(image)
+                    ));
+                    if sample.screen {
+                        self.indicator_sample =
+                            Some((sample, Instant::now() + IndicatorSample::DURATION));
+                    }
+                }
+            }
+            Some("stopIndicatorPreview") => self.indicator_sample = None,
             Some("previewCue") => {
                 if let Some(enabled) = command["enabled"].as_bool() {
                     // Preview the unsaved choice without changing the active hotkey.
@@ -718,11 +764,36 @@ impl Desktop {
         let activity = self.worker.activity();
         self.tray.indicate(&activity);
         let settings = &self.worker.settings;
+        if self
+            .indicator_sample
+            .as_ref()
+            .is_some_and(|(_, end)| Instant::now() >= *end)
+        {
+            self.indicator_sample = None;
+        }
         // Retry on the next duck, without repeating a failed draw every tick.
-        if self.indicator_error.is_none() || !settings.show_indicator || !activity.0 {
+        if let Some((sample, _)) = &self.indicator_sample {
+            let demo = (
+                true,
+                IndicatorSample::SOURCE.into(),
+                settings.profile().reduction as u8,
+            );
+            if let Err(error) = self
+                .overlay
+                .update(true, &demo, sample.accent.rgb(), sample.style)
+            {
+                self.indicator_sample = None;
+                self.script(&format!("window.cduckIndicatorError?.({})", json!(error)));
+            }
+        } else if self.indicator_error.is_none() || !settings.show_indicator || !activity.0 {
             self.indicator_error = self
                 .overlay
-                .update(settings.show_indicator, &activity, settings.accent.rgb())
+                .update(
+                    settings.show_indicator,
+                    &activity,
+                    settings.accent.rgb(),
+                    settings.indicator,
+                )
                 .err();
         }
         if self.ready && self.foreground {
@@ -775,6 +846,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         updater: updates::Updater::new(),
         tray,
         overlay: overlay::Overlay::default(),
+        indicator_sample: None,
         indicator_error: None,
         view: None,
         hidden_since: None,
@@ -882,6 +954,8 @@ mod tests {
             !html.contains("src=\"diagnostics.js\"") && !html.contains("href=\"diagnostics.css\"")
         );
         assert!(!html.contains("src=\"desktop.js\"") && !html.contains("href=\"desktop.css\""));
+        assert!(!html.contains("src=\"indicator.js\"") && !html.contains("href=\"indicator.css\""));
+        assert!(html.contains("window.cduckIndicatorPreview"));
         assert!(html.contains("window.cduckProfileResult") && html.contains("window.cduckSetup"));
         assert!(html.len() < 2 * 1024 * 1024);
     }
