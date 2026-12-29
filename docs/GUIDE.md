@@ -95,9 +95,25 @@ The tray controls, shortcuts and audio rules stay active throughout.
 Available in the **v0.9.9 development build**. Open **Settings → On-screen
 indicator → Customize**. For a small cue that leaves your game visible,
 choose **Icon only**, set **Size** to **55%** and slide **Background
-opacity** to **0%**. Turn on **Show while ducking** and click **Save**.
+opacity** to **0%**. Turn on **Enabled** and click **Save**.
 
-![Indicator editor with a draggable Discord sample, layout choices, opacity sliders and a nine-position grid](images/indicator-settings.png)
+![Indicator editor previewing Ducking off after an output switch, with event choices, appearance and position](images/indicator-settings.png)
+
+Choose when the indicator appears. **Enabled** controls all three events.
+They start selected, and you can turn off any combination except the last
+one. To see just the confirmations, clear **While ducking**.
+
+| Event | What appears |
+| --- | --- |
+| **While ducking** | The live reduction and the trigger or phase, until the volume returns. |
+| **Hotkey** | A two-second confirmation when the shortcut turns ducking on or off. Works with shortcut sounds muted. |
+| **Output switch** | A two-second confirmation when a playback device rule turns ducking on or off. A profile change alone stays quiet. |
+
+Green **Ducking on** means your triggers can lower the volume. Amber
+**Ducking off** means they're paused. The message always includes the
+state, even with an icon-only layout. **Source** adds the reason, either
+**Hotkey** or **Output switch**. The confirmation briefly replaces the
+live indicator and works while cDuck is in the tray.
 
 - **What appears.** Start with a preset or pick any combination of the
   duck icon, “Ducking” label, source, reduction percentage and level bar.
@@ -111,14 +127,15 @@ opacity** to **0%**. Turn on **Show while ducking** and click **Save**.
   dots. Fine-tune with **Horizontal**, **Vertical** and **Edge spacing**.
   **Active display** follows the foreground app. Choose **Primary display**
   to keep the indicator on your main screen.
-- **Try it.** **Preview on screen** shows a Discord example for five
-  seconds without changing your audio, even with **Show while ducking**
-  off. Adjust a control to update the preview or click **Stop preview**.
+- **Try it.** Choose a **Sample** and click **Preview on screen**. The
+  Discord example lasts five seconds and the on/off examples last two.
+  Previews work even with **Enabled** off and leave your audio and ducking
+  state alone. Adjust a control to update the preview or click **Stop preview**.
 
 **Back to settings** keeps your edits until you save or cancel. **Reset
 to defaults** restores the full layout at 80% size, 90% overall opacity
-and 65% background opacity in the bottom right. It leaves the on/off
-switch alone. The saved appearance applies to all profiles.
+and 65% background opacity in the bottom right. It selects all three
+events and leaves **Enabled** alone. These settings apply to all profiles.
 
 ## Read the meters
 

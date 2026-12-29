@@ -1135,6 +1135,7 @@ function preferences({enabled, moved, temporary, error}) {
     hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, soundStyle: 'glass',
     outputSwitching: false, accent: 'gold', showIndicator: false, ...settings,
     indicator: {...indicatorDefaults, ...settings.indicator},
+    indicatorEvents: {...indicatorEventDefaults, ...settings.indicatorEvents},
     customSounds: {on: null, off: null, ...settings.customSounds}
   };
   // Preview both appearance controls without writing to the saved profile.

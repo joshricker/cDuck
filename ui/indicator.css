@@ -7,18 +7,23 @@
 #popup:has(.indicator-editor) #actions button:first-child { margin-right: auto }
 #popup:has(.indicator-editor) .primary { min-width: 80px }
 .indicator-editor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px }
-.indicator-toolbar, .indicator-stage, .indicator-hint, .indicator-details { grid-column: 1 / -1 }
+.indicator-toolbar, .indicator-stage, .indicator-samples, .indicator-details { grid-column: 1 / -1 }
 .indicator-toolbar, .indicator-details, .indicator-choices, .indicator-choices label {
   display: flex; align-items: center; gap: 12px }
 .indicator-toolbar { justify-content: space-between }
 .indicator-toolbar .setting { font-weight: 550; flex-direction: row-reverse; gap: 9px }
 .indicator-demo svg { color: var(--accent); width: 15px; height: 15px }
-.indicator-hint { text-align: center; margin-top: -5px }
+.indicator-toolbar .indicator-events { flex: 0 1 auto; gap: 18px }
+.indicator-toolbar .indicator-events label { white-space: nowrap }
+.indicator-samples, .indicator-samples label { display: flex; align-items: center; gap: 9px }
+.indicator-samples { justify-content: space-between; margin: -4px 0; font-size: 13px; color: var(--muted) }
+.indicator-samples label { flex-shrink: 0 }
+.indicator-samples small { font-size: 12px; text-align: right }
 
 /* A stylized landscape gives both light and dark areas for checking opacity.
    Only the indicator is rendered by Windows. The scenery is local CSS. */
 .indicator-stage {
-  position: relative; height: 156px; isolation: isolate; border-radius: 10px; overflow: hidden;
+  position: relative; height: 142px; isolation: isolate; border-radius: 10px; overflow: hidden;
   cursor: crosshair; touch-action: none; background:
     radial-gradient(circle at 69% 57%, #ffe5b3 0 23px, transparent 24px),
     radial-gradient(ellipse at 69% 102%, #ffb17d 0%, #db839066 42%, transparent 69%),
@@ -66,7 +71,8 @@
 @media (max-height: 690px), (max-width: 805px) {
   #popup:has(.indicator-editor) { padding: 12px 14px; gap: 10px }
   .indicator-editor { gap: 9px }
-  .indicator-stage { height: 116px }
+  .indicator-stage { height: 104px }
+  .indicator-toolbar .indicator-events { gap: 10px }
   .indicator-controls, .indicator-details { padding: 8px 10px }
   .indicator-choices label { font-size: 12px; gap: 4px }
   .indicator-controls, .indicator-axes { gap: 6px }
@@ -75,6 +81,10 @@
   .indicator-editor .indicator-anchors button { width: 28px; height: 24px }
 }
 @media (max-width: 700px) {
+  .indicator-toolbar { gap: 6px; font-size: 12px }
+  .indicator-toolbar .indicator-events { gap: 7px }
+  .indicator-toolbar .setting { font-size: 12px; gap: 5px }
+  .indicator-toolbar button { font-size: 12px; padding-inline: 6px }
   .indicator-details { padding: 6px 8px }
   .indicator-choices { gap: 5px }
   .indicator-details select { padding-inline: 4px; font-size: 12px }
@@ -82,7 +92,8 @@
 @media (max-height: 550px) {
   #popup:has(.indicator-editor) { padding: 9px 12px; gap: 6px }
   .indicator-editor { gap: 7px }
-  .indicator-stage { height: 80px }
+  .indicator-stage { height: 68px }
+  .indicator-samples { margin: -2px 0; justify-content: center }
   .indicator-hint, .indicator-controls small { display: none }
   .indicator-controls { padding-block: 5px; gap: 4px }
   .indicator-controls .settings-title { padding-bottom: 4px; min-height: 27px }
@@ -92,6 +103,8 @@
 @media (max-width: 619px) {
   .indicator-editor { grid-template-columns: minmax(0, 1fr) }
   .indicator-toolbar { flex-wrap: wrap; gap: 5px }
+  .indicator-toolbar .indicator-events { order: 1; flex-basis: 100%; justify-content: flex-start }
+  .indicator-samples { flex-wrap: wrap }
   .indicator-details { flex-wrap: wrap }
   .indicator-choices { flex-basis: 100%; justify-content: flex-start }
 }

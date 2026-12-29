@@ -238,6 +238,14 @@ leaves audio alone. Cancel and check that the old settings return. Save a
 custom layout with **Source** hidden, restart and check it again. With two
 displays, try both display options and different Windows scale factors.
 
+With the indicator enabled, clear **While ducking**. Mute shortcut sounds
+and toggle ducking rapidly while in the tray. Only the most recent state
+should appear, for two seconds. Switch between outputs configured to
+enable and pause ducking. Check for **Output switch** only when the state
+changes. Uncheck each event in turn and verify the rule or shortcut
+still works silently. Preview each sample with **Enabled** off and verify
+that the controller state and app volumes stay unchanged.
+
 Check an installed Discord client's icon before joining a call and again
 after restarting Discord.
 

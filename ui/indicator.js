@@ -1,6 +1,14 @@
 // GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission.
 'use strict';
 
+const indicatorEventDefaults = {activity: true, hotkey: true, output: true};
+const indicatorSamples = [
+  {name: 'While ducking', source: 'activity'},
+  {name: 'Hotkey · On', source: 'hotkey', enabled: true},
+  {name: 'Hotkey · Off', source: 'hotkey', enabled: false},
+  {name: 'Output switch · On', source: 'output', enabled: true},
+  {name: 'Output switch · Off', source: 'output', enabled: false}
+];
 const indicatorDefaults = {
   icon: true, title: true, source: true, amount: true, bar: true, primary: false,
   scale: 80, opacity: 90, background: 65, x: 100, y: 100, inset: 16
@@ -22,6 +30,7 @@ function indicatorLayout(style) {
 let indicatorRequest = 0;
 function editIndicator(draft, commit, back) {
   const style = draft.indicator;
+  const events = draft.indicatorEvents;
   const panel = element('div', 'indicator-editor');
   const toolbar = element('div', 'indicator-toolbar');
   const stage = element('div', 'indicator-stage');
@@ -37,11 +46,44 @@ function editIndicator(draft, commit, back) {
     if (timer) stop();
     else request(true);
   }, 'indicator-demo');
-  demo.title = 'Show the indicator for five seconds without changing any volumes';
-  const master = setting('Show while ducking', draft.showIndicator, value => { draft.showIndicator = value; });
-  toolbar.append(master, demo);
-  const note = element('small', 'indicator-hint', 'Drag to position · Preview won’t change your volume');
-  panel.append(toolbar, stage, note);
+  demo.title = 'Try the selected sample without changing ducking or any volumes';
+  const master = setting('Enabled', draft.showIndicator, value => { draft.showIndicator = value; });
+  master.querySelector('input').setAttribute('aria-label', 'Enable on-screen indicator');
+  const sample = element('select');
+  sample.setAttribute('aria-label', 'Preview event');
+  for (const {name} of indicatorSamples) sample.append(element('option', '', name));
+  const firstSelected = () => indicatorSamples.findIndex(({source}) => events[source]);
+  sample.selectedIndex = firstSelected();
+  sample.onchange = refresh;
+  const options = element('div', 'indicator-choices indicator-events');
+  options.setAttribute('role', 'group');
+  options.setAttribute('aria-label', 'When to show the indicator');
+  const switches = new Map();
+  for (const [key, name, help] of [
+    ['activity', 'While ducking', 'Show the current reduction while audio is ducked'],
+    ['hotkey', 'Hotkey', 'Show Ducking on or off for two seconds when you use the shortcut'],
+    ['output', 'Output switch', 'Show Ducking on or off when an output device rule changes it']
+  ]) {
+    const label = element('label');
+    const field = element('input');
+    field.type = 'checkbox';
+    field.onchange = () => {
+      events[key] = field.checked;
+      if (field.checked) sample.selectedIndex = indicatorSamples.findIndex(s => s.source === key);
+      else if (indicatorSamples[sample.selectedIndex].source === key) sample.selectedIndex = firstSelected();
+      refresh();
+    };
+    switches.set(key, {field, label, help});
+    label.append(field, document.createTextNode(name));
+    options.append(label);
+  }
+  toolbar.append(master, options, demo);
+  const samples = element('div', 'indicator-samples');
+  const sampleLabel = element('label', '', 'Sample');
+  sampleLabel.append(sample);
+  const note = element('small', 'indicator-hint');
+  samples.append(sampleLabel, note);
+  panel.append(toolbar, stage, samples);
 
   // The native host renders the same image at 2× for this sample and the
   // desktop. Keep the sample independent of any real active trigger names.
@@ -61,13 +103,15 @@ function editIndicator(draft, commit, back) {
     clearTimeout(pending);
     pending = null;
     const {x, y, inset, primary, ...content} = style;
-    const pixels = JSON.stringify(content);
+    const {source, enabled} = indicatorSamples[sample.selectedIndex];
+    const confirmation = source === 'activity' ? null : {source, enabled};
+    const pixels = JSON.stringify([content, confirmation]);
     if (!screen && pixels === lastPixels) return;
     lastPixels = pixels;
-    send('previewIndicator', {id: ++indicatorRequest, style, accent: draft.accent, screen});
+    send('previewIndicator', {id: ++indicatorRequest, style, accent: draft.accent, screen, confirmation});
     if (screen) {
       clearTimeout(timer);
-      timer = setTimeout(stop, 5000);
+      timer = setTimeout(stop, confirmation ? 2000 : 5000);
       screenLabel(true);
     }
   }
@@ -165,6 +209,15 @@ function editIndicator(draft, commit, back) {
   // Apply the same fractions to the space left after the image and edge
   // spacing. The sample is smaller than a monitor, so scale the inset down.
   function refresh() {
+    const count = Object.values(events).filter(Boolean).length;
+    for (const [key, {field, label, help}] of switches) {
+      field.checked = events[key];
+      field.disabled = count === 1 && field.checked;
+      label.title = field.disabled ? 'Keep one event selected or switch off Enabled' : help;
+    }
+    note.textContent = sample.selectedIndex > 0
+      ? 'On/off messages last 2 seconds and always show the state.'
+      : 'Drag to position · Preview won’t change your volume';
     const visible = [...fields.keys()].filter(key => style[key]);
     for (const [key, input] of fields) {
       input.checked = style[key];
@@ -204,6 +257,8 @@ function editIndicator(draft, commit, back) {
 
   const reset = button('Reset to defaults', () => {
     Object.assign(style, indicatorDefaults);
+    Object.assign(events, indicatorEventDefaults);
+    sample.selectedIndex = 0;
     refresh();
   }, 'text-button');
   function visibilityChanged() {

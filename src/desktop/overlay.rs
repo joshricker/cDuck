@@ -33,6 +33,37 @@ use windows::{
 #[derive(Default)]
 pub(super) struct Overlay(Option<Popup>);
 
+// The heading is part of Layout so switching on or off invalidates the
+// cached bitmap even when the position, source and colors are unchanged.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Heading {
+    Activity,
+    On,
+    Off,
+}
+
+impl Heading {
+    fn confirmation(enabled: bool) -> Self {
+        if enabled { Self::On } else { Self::Off }
+    }
+
+    fn text(self) -> &'static str {
+        match self {
+            Self::Activity => "Ducking",
+            Self::On => "Ducking on",
+            Self::Off => "Ducking off",
+        }
+    }
+
+    fn color(self) -> [u8; 3] {
+        match self {
+            Self::Activity => [244, 245, 247],
+            Self::On => [107, 236, 182],
+            Self::Off => [255, 199, 90],
+        }
+    }
+}
+
 struct Popup {
     hwnd: HWND,
     monitor: HMONITOR,
@@ -56,24 +87,40 @@ impl Overlay {
         accent: [u8; 3],
         style: IndicatorStyle,
     ) -> Result<(), String> {
-        // Taking ownership also ensures a failed redraw removes stale text.
-        let current = self.0.take();
         if !enabled || !activity.0 {
+            self.0 = None;
             return Ok(());
         }
         // Hidden fields must not cause a redraw on every change.
-        let style = style.normalized();
-        let trigger = if style.source {
-            activity.1.as_str()
-        } else {
-            ""
-        };
         let percent = if style.amount || style.bar {
             activity.2.min(100)
         } else {
             0
         };
-        self.0 = Popup::show(current, trigger, percent, accent, style);
+        self.show(Heading::Activity, &activity.1, percent, accent, style)
+    }
+
+    pub(super) fn confirmation(
+        &mut self,
+        enabled: bool,
+        source: &'static str,
+        accent: [u8; 3],
+        style: IndicatorStyle,
+    ) -> Result<(), String> {
+        self.show(Heading::confirmation(enabled), source, 0, accent, style)
+    }
+
+    fn show(
+        &mut self,
+        heading: Heading,
+        source: &str,
+        percent: u8,
+        accent: [u8; 3],
+        style: IndicatorStyle,
+    ) -> Result<(), String> {
+        let trigger = if style.source { source } else { "" };
+        // Taking ownership also ensures a failed redraw removes stale text.
+        self.0 = Popup::show(self.0.take(), trigger, percent, accent, style, heading);
         if self.0.is_none() {
             return Err("Could not show the ducking indicator. Check your display settings or turn the indicator off.".into());
         }
@@ -88,6 +135,7 @@ impl Popup {
         percent: u8,
         accent: [u8; 3],
         style: IndicatorStyle,
+        heading: Heading,
     ) -> Option<Self> {
         // SAFETY: Only use the foreground window to choose a monitor, never
         // to activate, change, or inspect another app. rcWork excludes taskbars.
@@ -140,7 +188,7 @@ impl Popup {
             }
         };
         // Read our own DPI, even if the foreground game is not DPI-aware.
-        let layout = Layout::new(work, unsafe { GetDpiForWindow(popup.hwnd) }, style)?;
+        let layout = Layout::new(work, unsafe { GetDpiForWindow(popup.hwnd) }, style, heading)?;
         if !popup
             .last
             .as_ref()
@@ -179,13 +227,32 @@ pub(super) fn preview(
     percent: u8,
     accent: [u8; 3],
 ) -> Option<(u32, u32, Vec<u8>)> {
+    sample(style, Heading::Activity, trigger, percent.min(100), accent)
+}
+
+pub(super) fn preview_confirmation(
+    style: IndicatorStyle,
+    enabled: bool,
+    source: &'static str,
+    accent: [u8; 3],
+) -> Option<(u32, u32, Vec<u8>)> {
+    sample(style, Heading::confirmation(enabled), source, 0, accent)
+}
+
+fn sample(
+    style: IndicatorStyle,
+    heading: Heading,
+    trigger: &str,
+    percent: u8,
+    accent: [u8; 3],
+) -> Option<(u32, u32, Vec<u8>)> {
     let work = RECT {
         right: 1920,
         bottom: 1080,
         ..Default::default()
     };
-    let layout = Layout::new(work, 192, style.normalized())?;
-    layout.render(trigger, percent.min(100), accent, |_, pixels| {
+    let layout = Layout::new(work, 192, style, heading)?;
+    layout.render(trigger, percent, accent, |_, pixels| {
         let mut rgba = Vec::with_capacity(pixels.len() * 4);
         for &[b, g, r, a] in pixels {
             let alpha = u32::from(a);
@@ -219,6 +286,7 @@ struct Layout {
     size: SIZE,
     scale: Scale,
     style: IndicatorStyle,
+    heading: Heading,
     padding: i32,
     middle: i32,
     text_x: i32,
@@ -235,14 +303,26 @@ fn position(start: i32, remaining: i32, inset: i32, percent: u8) -> i32 {
 }
 
 impl Layout {
-    fn new(work: RECT, dpi: u32, style: IndicatorStyle) -> Option<Self> {
+    fn new(work: RECT, dpi: u32, mut style: IndicatorStyle, heading: Heading) -> Option<Self> {
+        // A control change is a status message, even with an icon-only or
+        // meter-only layout. It has no associated reduction to display.
+        if heading != Heading::Activity {
+            style.title = true;
+            style.amount = false;
+            style.bar = false;
+        }
+        let style = style.normalized();
         // Pack only visible columns. The three are the icon, labels and meter.
         let text = style.title || style.source;
         let meter = style.amount || style.bar;
         let columns = i32::from(style.icon) + i32::from(text) + i32::from(meter);
         let padding = if columns == 1 { 8 } else { 12 };
         let text_x = padding + if style.icon { 36 + 8 } else { 0 };
-        let text_width = if style.source { 120 } else { 62 };
+        let text_width = match heading {
+            Heading::Activity if style.source => 120,
+            Heading::Activity => 62,
+            Heading::On | Heading::Off => 112,
+        };
         let meter_x = text_x + if text { text_width + 8 } else { 0 };
         let meter_width = if style.bar && !style.amount && columns == 1 {
             96
@@ -291,6 +371,7 @@ impl Layout {
             size,
             scale,
             style,
+            heading,
             padding,
             middle: height / 2,
             text_x,
@@ -383,7 +464,12 @@ impl Layout {
             } else {
                 bounds(m - 12, m + 12)
             };
-            dc.text(self.scale, "Ducking", rect, 15, !s.source)?;
+            let font = if self.heading == Heading::Activity {
+                15
+            } else {
+                16
+            };
+            dc.text(self.scale, self.heading.text(), rect, font, !s.source)?;
         }
         if s.source {
             let name = match trigger {
@@ -449,7 +535,7 @@ impl Layout {
                     } else if self.style.title && y >= middle && self.style.source {
                         [178, 187, 201]
                     } else {
-                        [244, 245, 247]
+                        self.heading.color()
                     };
                     *p = over(*p, color, coverage);
                 }
@@ -638,12 +724,12 @@ mod tests {
     #[test]
     fn respects_dpi_and_negative_coordinates_at_each_anchor() {
         let style = fields(31);
-        let normal = Layout::new(WORK, 96, style).unwrap();
+        let normal = Layout::new(WORK, 96, style, Heading::Activity).unwrap();
         assert_eq!(normal.origin, POINT { x: -272, y: 880 });
-        let large = Layout::new(WORK, 144, style).unwrap();
+        let large = Layout::new(WORK, 144, style, Heading::Activity).unwrap();
         assert_eq!(large.size, SIZE { cx: 384, cy: 96 });
         assert_eq!(large.origin, POINT { x: -408, y: 840 });
-        assert!(Layout::new(WORK, 0, style).is_none());
+        assert!(Layout::new(WORK, 0, style, Heading::Activity).is_none());
         let style = IndicatorStyle {
             scale: 50,
             inset: 30,
@@ -651,7 +737,7 @@ mod tests {
             y: 0,
             ..style
         };
-        let small = Layout::new(WORK, 192, style).unwrap();
+        let small = Layout::new(WORK, 192, style, Heading::Activity).unwrap();
         assert_eq!(small.size, normal.size);
         assert_eq!(small.origin, POINT { x: -1860, y: -20 });
         let centered = Layout::new(
@@ -662,6 +748,7 @@ mod tests {
                 y: 50,
                 ..style
             },
+            Heading::Activity,
         )
         .unwrap();
         assert_eq!(centered.origin, POINT { x: -1088, y: 408 });
@@ -677,7 +764,7 @@ mod tests {
             (4, 136, 40),
             (6, 136, 64),
         ] {
-            let layout = Layout::new(WORK, 96, fields(mask)).unwrap();
+            let layout = Layout::new(WORK, 96, fields(mask), Heading::Activity).unwrap();
             assert_eq!(
                 layout.size,
                 SIZE {
@@ -686,6 +773,73 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn confirmations_always_show_the_state_instead_of_a_meter() {
+        assert_eq!(Heading::confirmation(true).text(), "Ducking on");
+        assert_eq!(Heading::confirmation(false).text(), "Ducking off");
+        for mask in 1..32 {
+            let style = IndicatorStyle {
+                scale: 50,
+                x: 0,
+                y: 0,
+                primary: true,
+                background: 0,
+                opacity: 70,
+                ..fields(mask)
+            };
+            let on = Layout::new(WORK, 192, style, Heading::On).unwrap();
+            let off = Layout::new(WORK, 192, style, Heading::Off).unwrap();
+            // The layout also serves as the native bitmap cache key.
+            assert_ne!(on, off);
+            assert_eq!(on.size, off.size);
+            assert_eq!(on.size.cx, if style.icon { 180 } else { 128 });
+            assert_eq!(on.origin, POINT { x: -1888, y: -48 });
+            assert_eq!(
+                on.style,
+                IndicatorStyle {
+                    title: true,
+                    amount: false,
+                    bar: false,
+                    ..style
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn confirmation_samples_distinguish_states_and_respect_hidden_sources() {
+        let style = IndicatorStyle {
+            background: 0,
+            ..fields(8)
+        };
+        let sample = |style, enabled, source| {
+            preview_confirmation(style, enabled, source, [0; 3])
+                .unwrap()
+                .2
+        };
+        let on = sample(style, true, "Hotkey");
+        let off = sample(style, false, "Hotkey");
+        assert_eq!(on, sample(style, true, "Output switch"));
+        assert!(on.as_chunks::<4>().0.contains(&[107, 236, 182, 255]));
+        assert!(off.as_chunks::<4>().0.contains(&[255, 199, 90, 255]));
+        // The words themselves must differ for users who cannot see the tint.
+        assert!(
+            on.iter()
+                .skip(3)
+                .step_by(4)
+                .ne(off.iter().skip(3).step_by(4))
+        );
+        let style = IndicatorStyle {
+            source: true,
+            ..style
+        };
+        let from_key = sample(style, true, "Hotkey");
+        let from_device = sample(style, true, "Output switch");
+        let middle = from_key.len() / 2;
+        assert_eq!(from_key[..middle], from_device[..middle]);
+        assert_ne!(from_key[middle..], from_device[middle..]);
     }
 
     #[test]
@@ -705,7 +859,7 @@ mod tests {
                     inset: 100,
                     ..fields(mask)
                 };
-                let layout = Layout::new(tiny, dpi, style).unwrap();
+                let layout = Layout::new(tiny, dpi, style, Heading::Activity).unwrap();
                 assert!(layout.origin.x >= tiny.left && layout.origin.y >= tiny.top);
                 assert!(
                     layout.origin.x + layout.size.cx <= tiny.right

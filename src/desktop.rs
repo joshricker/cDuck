@@ -223,9 +223,88 @@ enum DesktopEvent {
     CanUnload(Instant),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum StatusSource {
+    Hotkey,
+    Output,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+struct Confirmation {
+    enabled: bool,
+    source: StatusSource,
+}
+
+impl Confirmation {
+    fn label(self) -> &'static str {
+        match self.source {
+            StatusSource::Hotkey => "Hotkey",
+            StatusSource::Output => "Output switch",
+        }
+    }
+
+    fn allowed(self, settings: &Settings) -> bool {
+        settings.show_indicator
+            && match self.source {
+                StatusSource::Hotkey => settings.indicator_events.hotkey,
+                StatusSource::Output => settings.indicator_events.output,
+            }
+    }
+
+    fn draw(
+        self,
+        overlay: &mut overlay::Overlay,
+        accent: config::Accent,
+        style: config::IndicatorStyle,
+    ) -> Result<(), String> {
+        overlay.confirmation(self.enabled, self.label(), accent.rgb(), style)
+    }
+}
+
+// A newer change replaces the last message. Never queue old states behind
+// live activity, or leave an outdated confirmation after a manual override.
+#[derive(Default)]
+struct Status(Option<(Confirmation, Instant)>);
+
+impl Status {
+    const DURATION: Duration = Duration::from_secs(2);
+
+    fn changed(
+        &mut self,
+        previous: bool,
+        enabled: bool,
+        source: StatusSource,
+        settings: &Settings,
+        now: Instant,
+    ) {
+        if previous != enabled {
+            let event = Confirmation { enabled, source };
+            self.0 = event
+                .allowed(settings)
+                .then_some((event, now + Self::DURATION));
+        }
+    }
+
+    fn current(
+        &mut self,
+        enabled: bool,
+        settings: &Settings,
+        now: Instant,
+    ) -> Option<Confirmation> {
+        let (event, end) = self.0?;
+        if event.enabled == enabled && now < end && event.allowed(settings) {
+            return Some(event);
+        }
+        self.0 = None;
+        None
+    }
+}
+
 // A visual sample never enters the audio worker, tray state or diagnostics.
 #[derive(serde::Deserialize)]
 struct IndicatorSample {
+    confirmation: Option<Confirmation>,
     style: config::IndicatorStyle,
     accent: config::Accent,
     id: u32,
@@ -237,8 +316,16 @@ impl IndicatorSample {
     const DURATION: Duration = Duration::from_secs(5);
 
     fn image(&self, percent: u8) -> Option<String> {
-        let (width, height, pixels) =
-            overlay::preview(self.style, Self::SOURCE, percent, self.accent.rgb())?;
+        let (width, height, pixels) = if let Some(status) = self.confirmation {
+            overlay::preview_confirmation(
+                self.style,
+                status.enabled,
+                status.label(),
+                self.accent.rgb(),
+            )?
+        } else {
+            overlay::preview(self.style, Self::SOURCE, percent, self.accent.rgb())?
+        };
         crate::app_icons::png_url(width, height, &pixels)
     }
 }
@@ -249,6 +336,7 @@ struct Desktop {
     updater: updates::Updater,
     tray: Tray,
     overlay: overlay::Overlay,
+    status: Status,
     indicator_sample: Option<(IndicatorSample, Instant)>,
     indicator_error: Option<String>,
     view: Option<WebView>,
@@ -492,7 +580,17 @@ impl Desktop {
 
     fn sync_outputs(&mut self) {
         let previous = self.worker.settings.active;
+        let was_enabled = self.worker.enabled;
         let changed = self.worker.sync_outputs();
+        // Local actions update worker.enabled immediately. Only an output
+        // rule can change it on sync, even if the device list arrived earlier.
+        self.status.changed(
+            was_enabled,
+            self.worker.enabled,
+            StatusSource::Output,
+            &self.worker.settings,
+            Instant::now(),
+        );
         self.tray.set_enabled(self.worker.enabled);
         if self.ready && changed {
             self.outputs();
@@ -668,8 +766,13 @@ impl Desktop {
                         json!(image)
                     ));
                     if sample.screen {
-                        self.indicator_sample =
-                            Some((sample, Instant::now() + IndicatorSample::DURATION));
+                        self.status = Status::default();
+                        let duration = if sample.confirmation.is_some() {
+                            Status::DURATION
+                        } else {
+                            IndicatorSample::DURATION
+                        };
+                        self.indicator_sample = Some((sample, Instant::now() + duration));
                     }
                 }
             }
@@ -776,6 +879,13 @@ impl Desktop {
             {
                 let previous = self.worker.enabled;
                 self.toggle();
+                self.status.changed(
+                    previous,
+                    self.worker.enabled,
+                    StatusSource::Hotkey,
+                    &self.worker.settings,
+                    Instant::now(),
+                );
                 // This cue confirms the controller state, never an individual
                 // duck, a UI switch, a tray click or push-to-talk activity.
                 if self.worker.enabled != previous
@@ -799,25 +909,38 @@ impl Desktop {
         {
             self.indicator_sample = None;
         }
-        // Retry on the next duck, without repeating a failed draw every tick.
-        if let Some((sample, _)) = &self.indicator_sample {
-            let demo = (
-                true,
-                IndicatorSample::SOURCE.into(),
-                settings.profile().reduction as u8,
-            );
-            if let Err(error) = self
-                .overlay
-                .update(true, &demo, sample.accent.rgb(), sample.style)
-            {
+        if let Some(status) = self
+            .status
+            .current(self.worker.enabled, settings, Instant::now())
+        {
+            self.indicator_error = status
+                .draw(&mut self.overlay, settings.accent, settings.indicator)
+                .err();
+            if self.indicator_error.is_some() {
+                self.status = Status::default();
+            }
+        } else if let Some((sample, _)) = &self.indicator_sample {
+            let result = if let Some(status) = sample.confirmation {
+                status.draw(&mut self.overlay, sample.accent, sample.style)
+            } else {
+                let demo = (
+                    true,
+                    IndicatorSample::SOURCE.into(),
+                    settings.profile().reduction as u8,
+                );
+                self.overlay
+                    .update(true, &demo, sample.accent.rgb(), sample.style)
+            };
+            if let Err(error) = result {
                 self.indicator_sample = None;
                 self.script(&format!("window.cduckIndicatorError?.({})", json!(error)));
             }
         } else if self.indicator_error.is_none() || !settings.show_indicator || !activity.0 {
+            // Retry on the next duck, without repeating a failed draw every tick.
             self.indicator_error = self
                 .overlay
                 .update(
-                    settings.show_indicator,
+                    settings.show_indicator && settings.indicator_events.activity,
                     &activity,
                     settings.accent.rgb(),
                     settings.indicator,
@@ -877,6 +1000,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         updater: updates::Updater::new(),
         tray,
         overlay: overlay::Overlay::default(),
+        status: Status::default(),
         indicator_sample: None,
         indicator_error: None,
         view: None,
@@ -958,6 +1082,88 @@ pub fn run() -> Result<(), Box<dyn Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_samples_use_explicit_states_and_keep_the_original_preview() {
+        let mut command = json!({"id":1, "accent":"gold", "style":{}, "screen":true});
+        let sample = |cmd: &Value| {
+            serde_json::from_value::<IndicatorSample>(cmd.clone())
+                .unwrap()
+                .image(80)
+                .unwrap()
+        };
+        let original = sample(&command);
+        command["confirmation"] = Value::Null;
+        assert_eq!(sample(&command), original);
+        let mut seen = std::collections::HashSet::from([original]);
+        for source in ["hotkey", "output"] {
+            for enabled in [true, false] {
+                command["confirmation"] = json!({"source":source, "enabled":enabled});
+                assert!(seen.insert(sample(&command)));
+            }
+        }
+    }
+
+    #[test]
+    fn status_confirms_real_changes_and_only_the_latest_state_for_two_seconds() {
+        let mut status = Status::default();
+        let mut settings = Settings::default();
+        let now = Instant::now();
+        status.changed(false, true, StatusSource::Hotkey, &settings, now);
+        assert!(status.current(true, &settings, now).is_none());
+        settings.show_indicator = true;
+        settings.indicator_events.activity = false;
+        settings.toggle_sounds = false;
+        status.changed(true, true, StatusSource::Output, &settings, now);
+        assert!(status.current(true, &settings, now).is_none());
+        status.changed(true, false, StatusSource::Output, &settings, now);
+        let first = status.current(false, &settings, now).unwrap();
+        assert!(!first.enabled);
+        assert_eq!(first.label(), "Output switch");
+        let next = now + Duration::from_secs(1);
+        status.changed(false, true, StatusSource::Hotkey, &settings, next);
+        let last = status
+            .current(true, &settings, now + Status::DURATION)
+            .unwrap();
+        assert!(last.enabled);
+        assert_eq!(last.label(), "Hotkey");
+        status.changed(
+            true,
+            true,
+            StatusSource::Output,
+            &settings,
+            next + Duration::from_millis(50),
+        );
+        assert!(
+            status
+                .current(true, &settings, next + Duration::from_secs(2))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn disabled_sources_and_manual_overrides_cannot_leave_stale_confirmations() {
+        let mut status = Status::default();
+        let mut settings = Settings {
+            show_indicator: true,
+            ..Settings::default()
+        };
+        let now = Instant::now();
+        settings.indicator_events.hotkey = false;
+        status.changed(true, false, StatusSource::Hotkey, &settings, now);
+        assert!(status.current(false, &settings, now).is_none());
+        status.changed(false, true, StatusSource::Output, &settings, now);
+        assert!(status.current(true, &settings, now).is_some());
+        assert!(status.current(false, &settings, now).is_none());
+        assert!(status.current(true, &settings, now).is_none());
+        settings.indicator_events.output = false;
+        status.changed(true, false, StatusSource::Output, &settings, now);
+        assert!(status.current(false, &settings, now).is_none());
+        settings.indicator_events.hotkey = true;
+        status.changed(false, true, StatusSource::Hotkey, &settings, now);
+        settings.show_indicator = false;
+        assert!(status.current(true, &settings, now).is_none());
+    }
 
     #[test]
     fn second_launch_signals_the_existing_desktop_once() {

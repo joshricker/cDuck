@@ -2,6 +2,10 @@
 
 ## 0.9.9 (unreleased)
 
+- The optional on-screen indicator now confirms **Ducking on** or
+  **Ducking off** for two seconds after a hotkey or output device rule
+  changes the state. Select either or both confirmations independently
+  of the live reduction display. Preview each state in Settings.
 - [Choose your own shortcut sounds](docs/GUIDE.md#custom-shortcut-sounds).
   Pick a separate WAV, MP3 or Ogg file for On and Off, preview each one
   and keep Glass for either sound you leave blank. Paths stay on this PC.

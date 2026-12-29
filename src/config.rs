@@ -42,9 +42,36 @@ pub struct Settings {
     #[serde(default)]
     pub show_indicator: bool,
     #[serde(default)]
+    pub indicator_events: IndicatorEvents,
+    #[serde(default)]
     pub indicator: IndicatorStyle,
     #[serde(default)]
     pub updates: UpdateMode,
+}
+
+// The existing showIndicator switch remains the master opt-in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IndicatorEvents {
+    pub activity: bool,
+    pub hotkey: bool,
+    pub output: bool,
+}
+
+impl Default for IndicatorEvents {
+    fn default() -> Self {
+        Self {
+            activity: true,
+            hotkey: true,
+            output: true,
+        }
+    }
+}
+
+impl IndicatorEvents {
+    pub fn any(self) -> bool {
+        self.activity || self.hotkey || self.output
+    }
 }
 
 /// Global desktop preferences. Coordinates are percentages of the free
@@ -290,6 +317,7 @@ impl Default for Settings {
             light_theme: false,
             accent: Accent::default(),
             show_indicator: false,
+            indicator_events: IndicatorEvents::default(),
             indicator: IndicatorStyle::default(),
             updates: UpdateMode::default(),
             profiles: vec![Profile {
@@ -398,6 +426,11 @@ impl Settings {
         if self.profiles.len() > MAX_PROFILES || self.active >= self.profiles.len() {
             return Err(invalid("Select a valid profile (up to 32 profiles)."));
         }
+        if !self.indicator_events.any() {
+            return Err(invalid(
+                "Choose at least one event for the on-screen indicator.",
+            ));
+        }
         if self.indicator != self.indicator.normalized() {
             return Err(invalid(
                 "Keep at least one indicator detail and check the size, opacity and position.",
@@ -455,6 +488,10 @@ impl Settings {
             serde_json::from_slice(&bytes).map_err(|e| invalid(&e.to_string()))?;
         // A hand-edited display setting should not stop audio control.
         settings.indicator = settings.indicator.normalized();
+        if !settings.indicator_events.any() {
+            settings.show_indicator = false;
+            settings.indicator_events = IndicatorEvents::default();
+        }
         settings.validate()?;
         Ok(settings)
     }
@@ -488,8 +525,12 @@ mod tests {
         let mut legacy = serde_json::to_value(Settings::default()).unwrap();
         legacy["showIndicator"] = true.into();
         legacy.as_object_mut().unwrap().remove("indicator");
+        legacy.as_object_mut().unwrap().remove("indicatorEvents");
         let mut settings: Settings = serde_json::from_value(legacy).unwrap();
         assert!(settings.show_indicator);
+        assert_eq!(settings.indicator_events, IndicatorEvents::default());
+        settings.indicator_events.activity = false;
+        settings.indicator_events.output = false;
         assert_eq!(settings.indicator, IndicatorStyle::default());
         settings.indicator = serde_json::from_str(
             r#"{"opacity":25,"background":0,"icon":false,"primary":true,"x":15}"#,
