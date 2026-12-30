@@ -18,6 +18,9 @@ const settings = JSON.parse(readFileSync(join(temp, 'settings.json'), 'utf8'));
 assert.equal(settings.accent, 'gold');
 assert.equal(settings.showIndicator, false);
 assert.equal(settings.soundStyle, 'glass');
+assert.equal(settings.soundVolume, 100);
+assert.equal(settings.indicator.confirmationMs, 2000);
+assert.equal(settings.savedVersion, readFileSync('Cargo.toml', 'utf8').match(/^version = "([^"]+)"/m)[1]);
 assert.deepEqual(settings.customSounds, {on: null, off: null});
 
 // Load the desktop scripts in page order with only the IDs from the actual HTML.

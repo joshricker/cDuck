@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/joshricker/cDuck/releases/latest"><img src="docs/images/windows.svg" alt="Download for Windows x64"></a>
-  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.9.9"></a>
+  <a href="CHANGELOG.md"><img src="docs/images/version.svg" alt="Source version 0.10.0"></a>
   <a href="LICENSE"><img src="docs/images/license.svg" alt="GNU GPL v3 only"></a>
 </p>
 
@@ -22,9 +22,20 @@ using v0.9.5? Open **Updates** in cDuck to upgrade and keep your profiles.
 *In this example Discord stays at full volume. An 80% reduction takes
 Apex Rally from 100% to 20% and Pulse Music from 60% to 12%.*
 
-**In development for v0.9.9** · [Customize the on-screen indicator](docs/GUIDE.md#customize-the-indicator)
-to confirm when a hotkey or device switch turns ducking on or off.
-You can also [choose your own shortcut sounds](docs/GUIDE.md#custom-shortcut-sounds).
+## In development for v0.10.0
+
+- [Customize the indicator](docs/GUIDE.md#customize-the-indicator). Keep just
+  the duck or percentage, change the size and opacity, and put it where
+  you want it. Choose how long **Ducking on** or **Ducking off** stays
+  visible after a hotkey or output rule changes the state.
+- [Choose your own shortcut sounds](docs/GUIDE.md#custom-shortcut-sounds).
+  Pick separate WAV, MP3 or Ogg files for on and off, adjust their volume
+  and click a preview again to stop it.
+- Open [About cDuck](docs/GUIDE.md#about-cduck) for release notes and
+  license notices, even offline. Upgrading also saves a
+  [local backup of your settings](docs/GUIDE.md#restore-settings-after-an-upgrade).
+
+The public download is still **v0.9.8**.
 
 ## New in v0.9.8
 

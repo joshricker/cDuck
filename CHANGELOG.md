@@ -1,25 +1,46 @@
 # cDuck changelog
 
-## 0.9.9 (unreleased)
+## 0.10.0 (unreleased)
 
-- The optional on-screen indicator now confirms **Ducking on** or
-  **Ducking off** for two seconds after a hotkey or output device rule
-  changes the state. Select either or both confirmations independently
-  of the live reduction display. Preview each state in Settings.
+This includes the changes from the v0.9.9 development build. The latest
+public release is [v0.9.8](https://github.com/joshricker/cDuck/releases/tag/v0.9.8).
+
+### Shortcut sounds
+
 - [Choose your own shortcut sounds](docs/GUIDE.md#custom-shortcut-sounds).
   Pick a separate WAV, MP3 or Ogg file for On and Off, preview each one
   and keep Glass for either sound you leave blank. Paths stay on this PC.
+- Adjust **Sound volume** from 0% to 100% (default 100%). Click a playing
+  preview again to stop it.
+- A warning appears beside missing or unreadable files in Settings.
+  If cDuck can't load one, the shortcut uses Glass for that sound.
+
+### On-screen indicator
+
+- Show **Ducking on** or **Ducking off** when a hotkey or output device
+  rule changes the state. Choose either or both events independently of
+  the live reduction display. Set **On/off duration** from 0.5 to 10 seconds
+  (default 2 seconds).
 - [Customize the on-screen indicator](docs/GUIDE.md#customize-the-indicator)
   in Settings. Keep just the duck, the reduction percentage or the bar,
   or choose any combination of the five details. Hide **Source** to keep
   app names out of the indicator when sharing your screen.
 - Drag the sample to place it, snap to one of nine positions or fine-tune
   the spacing. Follow the active display or use the primary display.
-- Adjust size, overall opacity and background opacity independently. Try
-  the result on your desktop for five seconds without changing any volumes.
+  Preview any event on the desktop without changing your audio.
 - Your on/off setting carries over. The new default appearance uses 80%
   size, 90% overall opacity and 65% background opacity. To recreate the
   previous size and opacity, set all three to 100%.
+
+### About and upgrades
+
+- **What's new** opens after an upgrade. Dismiss it and reopen it any
+  time from [Settings → About cDuck](docs/GUIDE.md#about-cduck).
+  Release notes, licenses and third-party notices are built into the
+  executable and work offline.
+- cDuck [backs up your existing settings](docs/GUIDE.md#restore-settings-after-an-upgrade)
+  as `settings.before-v0.10.0.json` in your data folder. If a different
+  backup already exists, cDuck keeps both copies.
 
 ## 0.9.8
 

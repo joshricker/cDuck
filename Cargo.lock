@@ -153,10 +153,11 @@ dependencies = [
 
 [[package]]
 name = "cduck"
-version = "0.9.9"
+version = "0.10.0"
 dependencies = [
  "base64",
  "crossterm",
+ "flate2",
  "global-hotkey",
  "png",
  "serde",

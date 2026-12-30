@@ -2,7 +2,8 @@
 
 # Run after building the locked Windows dependencies. No registry access is needed.
 param(
-    [string]$Destination = (Join-Path $PSScriptRoot '..\target\ThirdPartyNotices.txt')
+    [string]$Destination = (Join-Path $PSScriptRoot '..\target\ThirdPartyNotices.txt'),
+    [switch]$Check
 )
 
 $ErrorActionPreference = 'Stop'
@@ -85,5 +86,12 @@ $lines = @(
     }
     ''
 )
+$text = ($lines -join "`n") -replace '(?m)[ \t]+$', ''
+if ($Check) {
+    $embedded = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'ThirdPartyNotices.txt')).Replace("`r`n", "`n")
+    if ($embedded -cne $text) {
+        throw 'Refresh embedded notices with ./tools/notices.ps1 -Destination tools/ThirdPartyNotices.txt and rebuild.'
+    }
+}
 $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
-[IO.File]::WriteAllText($path, ($lines -join "`n"), [Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))

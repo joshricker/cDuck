@@ -7,6 +7,7 @@ mod install;
 
 use crate::config::UpdateMode;
 use fetch::Release;
+pub(crate) use fetch::version;
 pub use install::wait_for_previous;
 use serde_json::{Value, json};
 use std::{
@@ -106,6 +107,13 @@ impl Updater {
     // The desktop only exits after the replacement has successfully launched.
     pub fn install(&mut self) -> bool {
         if let Status::Ready(version, image) = &self.status {
+            if crate::config::state_dir()
+                .and_then(|dir| crate::upgrade::backup_for(&dir, version))
+                .is_err()
+            {
+                self.status = Status::Failed("Could not back up settings. Check free space and access to the cDuck data folder before updating.".into());
+                return false;
+            }
             match install::restart(version, image) {
                 Ok(()) => return true,
                 Err(error) => self.status = Status::Failed(error),

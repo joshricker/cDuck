@@ -43,6 +43,8 @@ mod trigger;
 #[cfg(windows)]
 mod updates;
 #[cfg(windows)]
+mod upgrade;
+#[cfg(windows)]
 mod worker;
 
 #[cfg(windows)]

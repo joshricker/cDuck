@@ -20,11 +20,14 @@ const MAX_BYTES: usize = 10 * 1024 * 1024;
 const MAX_SECONDS: usize = 10;
 const INVALID: &str = "Could not decode that sound. Choose a valid WAV, MP3 or OGG file.";
 const UNREADABLE: &str = "Could not read the sound. Choose a local file you can open.";
+pub(super) const NOT_FOUND: &str = "Could not find the sound. Choose the file again.";
 const TOO_BIG: &str = "Choose a sound file no larger than 10 MB.";
 const TOO_LONG: &str = "Choose a sound up to 10 seconds long.";
 const UNSUPPORTED: &str = "Choose a mono or stereo sound between 8 and 192 kHz.";
 
-pub(super) fn load(path: &Path) -> Result<Arc<[u8]>, &'static str> {
+// The settings check uses the same path restrictions as the decoder. Only
+// inspect the open handle, without reading the contents or decoding a cue.
+pub(super) fn open(path: &Path) -> Result<(File, String), &'static str> {
     // Saved preferences are local file references, never URLs or UNC shares.
     if !path.is_absolute()
         || !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)))
@@ -39,7 +42,10 @@ pub(super) fn load(path: &Path) -> Result<Arc<[u8]>, &'static str> {
     if !matches!(extension.as_str(), "wav" | "mp3" | "ogg") {
         return Err("Choose a .wav, .mp3 or .ogg sound file.");
     }
-    let file = File::open(path).map_err(|_| UNREADABLE)?;
+    let file = File::open(path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => NOT_FOUND,
+        _ => UNREADABLE,
+    })?;
     let info = file.metadata().map_err(|_| UNREADABLE)?;
     if !info.is_file() {
         return Err(UNREADABLE);
@@ -47,6 +53,11 @@ pub(super) fn load(path: &Path) -> Result<Arc<[u8]>, &'static str> {
     if info.len() > MAX_BYTES as u64 {
         return Err(TOO_BIG);
     }
+    Ok((file, extension))
+}
+
+pub(super) fn load(path: &Path) -> Result<Arc<[u8]>, &'static str> {
+    let (file, extension) = open(path)?;
     let mut bytes = Vec::new();
     file.take(MAX_BYTES as u64 + 1)
         .read_to_end(&mut bytes)

@@ -8,23 +8,28 @@ use crate::config::{CustomSounds, Settings, SoundStyle};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
+    time::Duration,
 };
 use voices::Pulse;
 use windows::{
-    Win32::Media::Audio::{PlaySoundA, SND_ASYNC, SND_MEMORY, SND_NODEFAULT, waveOutGetNumDevs},
+    Win32::Media::Audio::{
+        PlaySoundA, SND_ASYNC, SND_MEMORY, SND_NODEFAULT, SND_SYNC, waveOutGetNumDevs,
+    },
     core::PCSTR,
 };
 
 const RATE: u32 = 48_000;
 const SAMPLES_PER_MS: usize = RATE as usize / 1000;
 const UNAVAILABLE: &str = "Shortcut sound unavailable. Check your Windows output device.";
+type Wave = Arc<[u8]>;
+type Decoded = Result<Wave, &'static str>;
 
 struct Pair {
     voice: fn(Pulse, f64, f64) -> f64,
     lengths_ms: [usize; 4],
     gains: [f64; 2],
-    on: OnceLock<Vec<u8>>,
-    off: OnceLock<Vec<u8>>,
+    on: OnceLock<Wave>,
+    off: OnceLock<Wave>,
 }
 
 impl Pair {
@@ -86,7 +91,7 @@ fn wave_header(wav: &mut [u8], rate: u32, channels: u16) {
 // Durations in ms [rise, fall, gap, tail] and fixed on/off PCM gains matched
 // by perceptual loudness. Original uses its own historical scaling.
 // The buffers stay valid for the entire process, even across rapid toggles.
-fn wav(style: SoundStyle, enabled: bool) -> &'static [u8] {
+fn wav(style: SoundStyle, enabled: bool) -> &'static Wave {
     static GLASS: Pair = Pair::new(
         voices::glass,
         [296, 120, 28, 178],
@@ -116,41 +121,76 @@ fn wav(style: SoundStyle, enabled: bool) -> &'static [u8] {
         SoundStyle::Original => &ORIGINAL,
     };
     let slot = if enabled { &pair.on } else { &pair.off };
-    slot.get_or_init(|| pair.render(enabled))
+    slot.get_or_init(|| pair.render(enabled).into())
 }
 
-fn play(style: SoundStyle, enabled: bool, custom: Option<Arc<[u8]>>) -> Result<(), &'static str> {
+// Both generated and decoded sounds have our 44-byte PCM header. The byte
+// rate already includes the number of channels and bytes per sample.
+fn duration(wave: &[u8]) -> Duration {
+    let bytes_per_second = u32::from_le_bytes(wave[28..32].try_into().unwrap());
+    Duration::from_secs_f64((wave.len() - 44) as f64 / f64::from(bytes_per_second))
+}
+
+// Windows can still be reading a buffer after PlaySound returns. Retain the
+// last successful buffer across edits, and never stop a newer hotkey sound
+// in response to a late Stop or Cancel from Settings.
+struct Playing {
+    _buffer: Wave,
+    preview: bool,
+}
+
+static PLAYING: Mutex<Option<Playing>> = Mutex::new(None);
+
+fn stop_if_preview(playing: &mut Option<Playing>, stop: impl FnOnce() -> bool) {
+    if playing.as_ref().is_some_and(|cue| cue.preview) && stop() {
+        *playing = None;
+    }
+}
+
+fn play(wave: Wave, preview: bool) -> Result<(), &'static str> {
     // Async PlaySound can accept a request even without a playback device.
     // SAFETY: This query takes no arguments and returns only a device count.
     if unsafe { waveOutGetNumDevs() } == 0 {
         return Err(UNAVAILABLE);
     }
-    // PlaySound may keep using a buffer after returning. Keep the last
-    // successful custom sound alive even across a settings change or Cancel.
-    static PLAYING: Mutex<Option<Arc<[u8]>>> = Mutex::new(None);
     let mut playing = PLAYING.lock().unwrap();
-    let wav = custom.as_deref().unwrap_or_else(|| wav(style, enabled));
     // SAFETY: With SND_MEMORY this points to a complete in-memory WAVE file.
     // Windows replaces our previous sound rather than queuing stale cues.
     let started = unsafe {
         PlaySoundA(
-            PCSTR(wav.as_ptr()),
+            PCSTR(wave.as_ptr()),
             None,
             SND_MEMORY | SND_ASYNC | SND_NODEFAULT,
         )
     };
     if started.as_bool() {
-        *playing = custom;
+        *playing = Some(Playing {
+            _buffer: wave,
+            preview,
+        });
         Ok(())
     } else {
         Err(UNAVAILABLE)
     }
 }
 
-// Keep the last saved pair separate from the pair being previewed.
-// Only a native picker result or a saved preference can reach the decoder.
-type Wave = Arc<[u8]>;
-type Decoded = Result<Wave, &'static str>;
+// Attenuate only the local 16-bit samples, never the Windows session or the
+// original file. Copy on write keeps the full-volume cache unchanged.
+fn attenuate(mut wave: Wave, volume: u8) -> Wave {
+    if volume < 100 {
+        for bytes in Arc::make_mut(&mut wave)[44..].as_chunks_mut::<2>().0 {
+            let sample = i32::from(i16::from_le_bytes(*bytes));
+            *bytes = ((sample * i32::from(volume) / 100) as i16).to_le_bytes();
+        }
+    }
+    wave
+}
+
+struct Scaled {
+    original: Wave,
+    volume: u8,
+    output: Wave,
+}
 
 struct Clip {
     path: PathBuf,
@@ -167,6 +207,7 @@ impl Clip {
 struct Slot {
     saved: Option<Arc<Clip>>,
     picked: Option<Arc<Clip>>,
+    scaled: Option<Scaled>,
 }
 
 impl Slot {
@@ -175,6 +216,27 @@ impl Slot {
             .iter()
             .chain(&self.saved)
             .find(|clip| clip.path.as_os_str() == path)
+    }
+
+    // Cache at most one scaled copy per direction. Repeated shortcuts
+    // reuse it even for a multi-megabyte stereo file.
+    fn at_volume(&mut self, original: Wave, volume: u8) -> Wave {
+        if volume >= 100 {
+            return original;
+        }
+        if let Some(scaled) = &self.scaled
+            && scaled.volume == volume
+            && Arc::ptr_eq(&original, &scaled.original)
+        {
+            return scaled.output.clone();
+        }
+        let output = attenuate(original.clone(), volume);
+        self.scaled = Some(Scaled {
+            original,
+            volume,
+            output: output.clone(),
+        });
+        output
     }
 }
 
@@ -187,6 +249,22 @@ const CHOOSE: &str = "Use Choose to select a sound file.";
 const MISSING: &str = "Custom sound unavailable. Using Glass. Choose the file again in Settings.";
 
 impl Library {
+    pub(super) fn file_warnings(&self, files: &CustomSounds) -> serde_json::Value {
+        let check = |enabled: bool| {
+            let path = files.path(enabled)?;
+            let clip = self.slots[enabled as usize].find(path)?;
+            match decode::open(&clip.path) {
+                Err(decode::NOT_FOUND) => Some("File missing. Replace or clear it."),
+                Err(_) => Some("File unreadable. Replace or clear it."),
+                Ok(_) if matches!(clip.data.get(), Some(Err(_))) => {
+                    Some("Sound unavailable. Choose the file again.")
+                }
+                Ok(_) => None,
+            }
+        };
+        serde_json::json!({"on":check(true), "off":check(false)})
+    }
+
     pub(super) fn pick(&mut self, enabled: bool, path: PathBuf) -> Result<(), &'static str> {
         path.to_str()
             .ok_or("Choose a file with a valid Windows name.")?;
@@ -199,8 +277,10 @@ impl Library {
     }
 
     pub(super) fn discard(&mut self) {
+        self.stop_preview();
         for slot in &mut self.slots {
             slot.picked = None;
+            slot.scaled = None;
         }
     }
 
@@ -227,6 +307,7 @@ impl Library {
             });
             slot.saved = next;
             slot.picked = None;
+            slot.scaled = None;
             if settings.sound_style == SoundStyle::Custom
                 && settings.hotkey
                 && settings.toggle_sounds
@@ -261,13 +342,32 @@ impl Library {
         Ok(None)
     }
 
+    pub(super) fn stop_preview(&mut self) {
+        stop_if_preview(&mut PLAYING.lock().unwrap(), || {
+            // SAFETY: A null sound with zero flags stops the asynchronous
+            // sound. The lock keeps its backing memory alive through the call.
+            unsafe { PlaySoundA(PCSTR::null(), None, SND_SYNC) }.as_bool()
+        });
+    }
+
     pub(super) fn preview(
-        &self,
+        &mut self,
         style: SoundStyle,
         enabled: bool,
         path: Option<&Path>,
-    ) -> Result<(), &'static str> {
-        play(style, enabled, self.preview_wave(style, enabled, path)?)
+        volume: u8,
+    ) -> Result<Duration, &'static str> {
+        self.stop_preview();
+        if volume == 0 {
+            return Ok(Duration::ZERO);
+        }
+        let raw = self
+            .preview_wave(style, enabled, path)?
+            .unwrap_or_else(|| wav(style, enabled).clone());
+        let length = duration(&raw);
+        let wave = self.slots[enabled as usize].at_volume(raw, volume);
+        play(wave, true)?;
+        Ok(length)
     }
 
     fn saved_wave(&self, style: SoundStyle, enabled: bool) -> Result<Option<Wave>, &'static str> {
@@ -285,14 +385,24 @@ impl Library {
         Ok(None)
     }
 
-    pub(super) fn toggle(&self, style: SoundStyle, enabled: bool) -> Result<(), &'static str> {
-        match self.saved_wave(style, enabled) {
-            Ok(wave) => play(style, enabled, wave),
-            Err(error) => {
-                play(SoundStyle::Glass, enabled, None)?;
-                Err(error)
-            }
+    pub(super) fn toggle(
+        &mut self,
+        style: SoundStyle,
+        enabled: bool,
+        volume: u8,
+    ) -> Result<(), &'static str> {
+        if volume == 0 {
+            return Ok(());
         }
+        let result = self.saved_wave(style, enabled);
+        // The Custom style uses Glass for a blank or unavailable slot.
+        let raw = match &result {
+            Ok(Some(wave)) => wave,
+            _ => wav(style, enabled),
+        };
+        let wave = self.slots[enabled as usize].at_volume(raw.clone(), volume);
+        play(wave, false)?;
+        result.map(|_| ())
     }
 }
 
@@ -317,6 +427,95 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/sounds")
             .join(name)
+    }
+
+    #[test]
+    fn cue_volume_preserves_source_and_header_and_never_amplifies() {
+        let mut bytes = vec![0; 44];
+        for sample in [i16::MIN, i16::MAX, -200, 200] {
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+        wave_header(&mut bytes, 44_100, 2);
+        let raw = Wave::from(bytes);
+        let mut slot = Slot::default();
+        assert!(Arc::ptr_eq(&slot.at_volume(raw.clone(), 100), &raw));
+        assert!(Arc::ptr_eq(&slot.at_volume(raw.clone(), u8::MAX), &raw));
+        let half = slot.at_volume(raw.clone(), 50);
+        assert_eq!(&raw[..44], &half[..44]);
+        assert_eq!(samples(&half), [-16384, 16383, -100, 100]);
+        assert!(Arc::ptr_eq(&half, &slot.at_volume(raw.clone(), 50)));
+        assert_eq!(
+            samples(&slot.at_volume(raw.clone(), 25)),
+            [-8192, 8191, -50, 50]
+        );
+        assert_eq!(samples(&attenuate(raw.clone(), 0)), [0; 4]);
+        assert_eq!(samples(&raw), [i16::MIN, i16::MAX, -200, 200]);
+        let glass = wav(Glass, true);
+        let scaled = slot.at_volume(glass.clone(), 25);
+        assert!(
+            samples(&scaled)
+                .iter()
+                .zip(samples(glass))
+                .all(|(a, b)| *a == b / 4)
+        );
+    }
+
+    #[test]
+    fn preview_duration_accounts_for_rate_and_stereo_and_mute_is_silent() {
+        assert_eq!(duration(wav(Glass, true)), Duration::from_millis(296));
+        assert_eq!(duration(wav(Glass, false)), Duration::from_millis(326));
+        for name in ["tone.mp3", "tone.ogg", "opus.ogg"] {
+            let wave = decode::load(&sound(name)).unwrap();
+            assert!(duration(&wave).abs_diff(Duration::from_secs(1)) < Duration::from_millis(50));
+        }
+        let mut library = Library::default();
+        assert_eq!(library.preview(Glass, true, None, 0), Ok(Duration::ZERO));
+        assert_eq!(library.toggle(Glass, false, 0), Ok(()));
+    }
+
+    #[test]
+    fn stop_preview_preserves_newer_hotkey_and_keeps_audio_alive_until_success() {
+        let mut current = Some(Playing {
+            _buffer: wav(Spark, false).clone(),
+            preview: true,
+        });
+        stop_if_preview(&mut current, || false);
+        assert!(current.is_some());
+        stop_if_preview(&mut current, || true);
+        assert!(current.is_none());
+        stop_if_preview(&mut current, || panic!("nothing to stop"));
+        current = Some(Playing {
+            _buffer: wav(Switch, true).clone(),
+            preview: false,
+        });
+        stop_if_preview(&mut current, || panic!("newer cue must keep playing"));
+        assert!(current.is_some());
+    }
+
+    #[test]
+    fn file_warnings_use_only_known_paths_and_detect_removed_or_bad_files() {
+        let files = CustomSounds {
+            on: Some(sound("tone.mp3")),
+            off: Some(sound("absent.wav")),
+        };
+        let mut library = Library::default();
+        let empty = serde_json::json!({"on":null, "off":null});
+        assert_eq!(library.file_warnings(&files), empty);
+        library.sync(&Settings {
+            custom_sounds: files.clone(),
+            ..Settings::default()
+        });
+        let warnings = library.file_warnings(&files);
+        assert_eq!(warnings["on"], serde_json::Value::Null);
+        assert!(warnings["off"].as_str().unwrap().contains("missing"));
+        let good = library.slots[1].saved.as_ref().unwrap();
+        assert!(
+            good.data.get().is_none(),
+            "checking a file must not decode it"
+        );
+        good.data.set(Err("decode failed")).unwrap();
+        assert!(library.file_warnings(&files)["on"].is_string());
+        assert_eq!(library.file_warnings(&CustomSounds::default()), empty);
     }
 
     #[test]

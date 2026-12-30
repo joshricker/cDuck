@@ -11,7 +11,7 @@ const indicatorSamples = [
 ];
 const indicatorDefaults = {
   icon: true, title: true, source: true, amount: true, bar: true, primary: false,
-  scale: 80, opacity: 90, background: 65, x: 100, y: 100, inset: 16
+  scale: 80, opacity: 90, background: 65, x: 100, y: 100, inset: 16, confirmationMs: 2000
 };
 const indicatorFields = [
   ['icon', 'Duck icon'], ['title', '“Ducking”'], ['source', 'Source'],
@@ -61,7 +61,7 @@ function editIndicator(draft, commit, back) {
   const switches = new Map();
   for (const [key, name, help] of [
     ['activity', 'While ducking', 'Show the current reduction while audio is ducked'],
-    ['hotkey', 'Hotkey', 'Show Ducking on or off for two seconds when you use the shortcut'],
+    ['hotkey', 'Hotkey', 'Show Ducking on or off when you use the shortcut'],
     ['output', 'Output switch', 'Show Ducking on or off when an output device rule changes it']
   ]) {
     const label = element('label');
@@ -111,7 +111,7 @@ function editIndicator(draft, commit, back) {
     send('previewIndicator', {id: ++indicatorRequest, style, accent: draft.accent, screen, confirmation});
     if (screen) {
       clearTimeout(timer);
-      timer = setTimeout(stop, confirmation ? 2000 : 5000);
+      timer = setTimeout(stop, confirmation ? style.confirmationMs : 5000);
       screenLabel(true);
     }
   }
@@ -177,7 +177,9 @@ function editIndicator(draft, commit, back) {
     control('scale', 'Size', 50, 160),
     control('opacity', 'Overall opacity', 10, 100),
     control('background', 'Background opacity', 0, 100),
-    element('small', '', 'At 0%, only the details are visible.'));
+    control('confirmationMs', 'On/off duration', 500, 10000, ' ms'));
+  sliders.get('confirmationMs').step = 100;
+  sliders.get('confirmationMs').title = 'How long shortcut and output changes stay on screen';
 
   const display = element('select');
   display.setAttribute('aria-label', 'Display');
@@ -216,7 +218,7 @@ function editIndicator(draft, commit, back) {
       label.title = field.disabled ? 'Keep one event selected or switch off Enabled' : help;
     }
     note.textContent = sample.selectedIndex > 0
-      ? 'On/off messages last 2 seconds and always show the state.'
+      ? 'On/off messages always show the state.'
       : 'Drag to position · Preview won’t change your volume';
     const visible = [...fields.keys()].filter(key => style[key]);
     for (const [key, input] of fields) {

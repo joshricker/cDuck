@@ -312,7 +312,7 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .output-device span { overflow-wrap: anywhere; font-weight: 550; font-size: 13px }
 .output-device.current small { font-weight: 600; color: var(--aqua) }
 .output-device select { grid-column: 1 / -1; width: 100%; background: var(--panel); text-overflow: ellipsis }
-.shortcut-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px;
+.shortcut-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px;
   min-width: 0; margin: 10px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--edge) }
 .shortcut-controls:disabled { opacity: .65 }
 .shortcut-controls:disabled .setting small { color: var(--muted) }
@@ -321,16 +321,24 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
 .shortcut-controls output { flex: 1; min-width: 0 }
 .shortcut-controls .setting { border-top: 1px solid var(--edge); padding-top: 10px }
 .sound-style select { width: max(48%, 145px); max-width: 65% }
+.cue-volume { display: grid; grid-template-columns: auto minmax(50px, 1fr) 40px; align-items: center; gap: 10px }
+.cue-volume .slider-caption { display: contents; font-size: 14px; font-weight: 500 }
+.cue-volume output { grid-column: 3; grid-row: 1; text-align: right; font-size: 13px; font-weight: 600 }
+.cue-volume input { grid-column: 2; grid-row: 1 }
 .cue-preview { display: flex; gap: 8px }
 .cue-preview button { flex: 1; padding: 0 6px }
 .cue-preview svg, .cue-file button:first-child svg { width: 13px; height: 13px; fill: currentColor; color: var(--accent) }
 .cue-preview button:first-child svg, .cue-file:first-child button:first-child svg { color: var(--aqua) }
+.shortcut-controls .cue-playing { border-color: var(--active-edge); background: var(--tint) }
+.cue-playing svg { display: none }
+.cue-playing::before { content: ""; width: 9px; height: 9px; margin: 2px; border-radius: 1px; background: var(--accent) }
 .custom-cues { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px }
 .cue-file { display: grid; grid-template-columns: 60px minmax(0, 1fr) 64px 24px; align-items: center; gap: 6px }
 .cue-file button:first-child { padding: 0 5px }
 .cue-file .copy { margin-left: 3px; font-size: 13px }
 .cue-file .text-button { padding: 0 3px; color: var(--accent) }
 .cue-file .icon-button { width: 24px }
+.cue-file .cue-warning { grid-column: 2 / -1; margin: -6px 0 0 3px; color: var(--danger); overflow-wrap: anywhere }
 @media (max-height: 685px), (max-width: 850px) {
   #popup:has(.preferences) { padding: 12px 14px; gap: 10px }
   #popup:has(.preferences) #content { gap: 8px }
@@ -339,7 +347,6 @@ input[type="text"], input[type="number"], select { min-height: 35px; background:
   .output-devices > summary { padding: 9px 12px; margin: -9px -12px }
   .window-settings > .setting { margin-top: 6px; padding-top: 6px }
   .optional-hint small { display: none }
-  .shortcut-controls { gap: 9px }
   .cue-file { gap: 4px }
   .update-choice select { padding-inline: 6px }
 }

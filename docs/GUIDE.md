@@ -10,16 +10,17 @@ either side of the conversation can lower the game.
 | --- | --- |
 | Set up a call | [Get started](#get-started) · [Meters](#read-the-meters) · [Discord](#discord-audio-isolation) · [Microphone](#if-the-microphone-stays-silent) · [Push to talk](#use-push-to-talk) |
 | Tune my mix | [Profiles and apps](#profiles-triggers-and-targets) · [Timing](#volume-and-timing) · [Output devices](#output-devices) · [Profile sharing](#transfer-a-profile) |
-| Customize cDuck | [Window and tray](#window-and-tray) · [Settings](#settings) · [Shortcut and sounds](#ducking-shortcut-and-sounds) · [Startup](#start-with-windows) |
+| Customize cDuck | [Window and tray](#window-and-tray) · [Indicator](#customize-the-indicator) · [Settings](#settings) · [Shortcut and sounds](#ducking-shortcut-and-sounds) · [Startup](#start-with-windows) |
 | Check a problem | [Diagnostics](#live-diagnostics) · [Recovery](#volume-recovery) · [Troubleshooting](#troubleshooting) |
-| Manage my copy | [Updates](#updates) · [Manual upgrade](#updating-from-an-earlier-version) · [Privacy and local data](#privacy-and-local-data) |
+| Manage my copy | [About cDuck](#about-cduck) · [Updates](#updates) · [Manual upgrade](#updating-from-an-earlier-version) · [Restore settings](#restore-settings-after-an-upgrade) · [Privacy and local data](#privacy-and-local-data) |
 
 ## Get started
 
 cDuck runs as a standalone Windows x64 executable. It uses the
 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-The screenshots show v0.9.8 with sample apps and devices, except for the
-v0.9.9 indicator editor and custom shortcut sounds.
+This guide covers the **v0.10.0 development build**. Screenshots use
+sample apps and devices. The public v0.9.8 ZIP includes its own guide
+in `docs/GUIDE.md`.
 
 1. Download the ZIP ending in **-windows-x64.zip** from the
    [latest release](https://github.com/joshricker/cDuck/releases/latest).
@@ -92,10 +93,10 @@ The tray controls, shortcuts and audio rules stay active throughout.
 
 ### Customize the indicator
 
-Available in the **v0.9.9 development build**. Open **Settings → On-screen
-indicator → Customize**. For a small cue that leaves your game visible,
-choose **Icon only**, set **Size** to **55%** and slide **Background
-opacity** to **0%**. Turn on **Enabled** and click **Save**.
+Open **Settings → On-screen indicator → Customize**. For a small cue
+that leaves your game visible, choose **Icon only**, set **Size** to
+**55%** and slide **Background opacity** to **0%**. Turn on **Enabled**
+and click **Save**.
 
 ![Indicator editor previewing Ducking off after an output switch, with event choices, appearance and position](images/indicator-settings.png)
 
@@ -106,14 +107,16 @@ one. To see just the confirmations, clear **While ducking**.
 | Event | What appears |
 | --- | --- |
 | **While ducking** | The live reduction and the trigger or phase, until the volume returns. |
-| **Hotkey** | A two-second confirmation when the shortcut turns ducking on or off. Works with shortcut sounds muted. |
-| **Output switch** | A two-second confirmation when a playback device rule turns ducking on or off. A profile change alone stays quiet. |
+| **Hotkey** | A confirmation when the shortcut turns ducking on or off, even with shortcut sounds muted. |
+| **Output switch** | A confirmation when a playback device rule turns ducking on or off. A profile change alone stays quiet. |
 
 Green **Ducking on** means your triggers can lower the volume. Amber
 **Ducking off** means they're paused. The message always includes the
 state, even with an icon-only layout. **Source** adds the reason, either
 **Hotkey** or **Output switch**. The confirmation briefly replaces the
-live indicator and works while cDuck is in the tray.
+live indicator and works while cDuck is in the tray. **On/off duration**
+sets how long both types of confirmation stay visible, from 0.5 to 10
+seconds. The default is 2 seconds.
 
 - **What appears.** Start with a preset or pick any combination of the
   duck icon, “Ducking” label, source, reduction percentage and level bar.
@@ -128,14 +131,16 @@ live indicator and works while cDuck is in the tray.
   **Active display** follows the foreground app. Choose **Primary display**
   to keep the indicator on your main screen.
 - **Try it.** Choose a **Sample** and click **Preview on screen**. The
-  Discord example lasts five seconds and the on/off examples last two.
-  Previews work even with **Enabled** off and leave your audio and ducking
-  state alone. Adjust a control to update the preview or click **Stop preview**.
+  Discord example lasts five seconds. The on/off examples use your
+  selected duration. Previews work even with **Enabled** off and leave
+  your audio and ducking state alone. Adjust a control to update the
+  preview or click **Stop preview**.
 
 **Back to settings** keeps your edits until you save or cancel. **Reset
 to defaults** restores the full layout at 80% size, 90% overall opacity
 and 65% background opacity in the bottom right. It selects all three
-events and leaves **Enabled** alone. These settings apply to all profiles.
+events, restores the two-second duration and leaves **Enabled** alone.
+These settings apply to all profiles.
 
 ## Read the meters
 
@@ -259,6 +264,7 @@ On a small display, scroll within **Settings** to find all the controls.
   [shortcut sounds](#ducking-shortcut-and-sounds).
 - **Software updates** controls [automatic checks and downloads](#updates).
   Expand **Output devices** to [set rules for your speakers and headset](#output-devices).
+- [**About cDuck**](#about-cduck) shows the version, release notes and licenses.
 
 Click **Save** to apply your choices. **Cancel** discards changes and
 restores the previous colors.
@@ -288,9 +294,13 @@ clear ping and a short ringing tail. Try **Spark** for brighter chirps,
 **Switch** for crisp clicks, **Drop** for rounded pops or **Original** for
 the first cDuck sounds.
 
-Use the play buttons to hear both cues without changing your mix, even
-when shortcut sounds are muted. Click **Save** to use that style across
-all profiles. **Cancel** keeps the previous style.
+Set **Sound volume** from 0% to 100% (default 100%). This changes both
+shortcut sounds and their previews without changing how much cDuck
+lowers your games. At 0%, previews are silent too.
+
+Click **On** or **Off** to preview a sound. Click the same button again
+to stop it. You can preview sounds even with **Shortcut sounds** switched
+off. Click **Save** to apply the style and volume to all profiles.
 
 - **On** lets your triggers lower other apps again. The built-in styles
   play one rising sound.
@@ -302,8 +312,8 @@ silent. To keep the keyboard shortcut without the sounds, switch off
 
 ### Custom shortcut sounds
 
-Available in the **v0.9.9 development build**. Choose different sounds so
-you can tell which way you toggled ducking without looking at the screen.
+Choose different sounds so you can tell which way you toggled ducking
+without looking at the screen.
 
 1. Open **Settings** and enable **Toggle ducking shortcut** and **Shortcut
    sounds**. Set **Sound style** to **Custom**.
@@ -317,9 +327,12 @@ you can tell which way you toggled ducking without looking at the screen.
 ![Settings showing separate On and Off previews with Sunrise.wav and Nightfall.ogg selected](images/custom-sounds.png)
 
 Keep your files in place. cDuck remembers their locations and loads the
-sounds into memory. If a file is missing when you reopen cDuck, the
-shortcut uses Glass for that sound. Choose the file again to reload it.
-Switching to a built-in style keeps your custom choices for later.
+sounds into memory. Switching to a built-in style keeps your choices.
+
+If a file goes missing or becomes unreadable, Settings shows a warning
+beside its name. A sound already in memory may still work until you quit.
+If cDuck can't load the file, the shortcut uses Glass for that sound.
+Choose **Replace…** to reload it or **×** to keep Glass.
 
 ## Output devices
 
@@ -512,6 +525,20 @@ cDuck to a different folder, open the new copy and save Settings to update
 the shortcut. If Windows has disabled the startup entry, check
 **Settings → Apps → Startup** in Windows.
 
+## About cDuck
+
+Open **Settings → About cDuck** to check your version. **What's new**
+opens automatically after an upgrade. If you start minimized, you'll
+see it when you open the window. Click **Got it** to dismiss it. You can
+read it again here at any time.
+
+![About cDuck with the current version, What's new and Licenses and notices](images/about.png)
+
+Choose **Licenses and notices** to read the GPL, the WebView2 permission
+and the notices for third-party components and the Rust standard library.
+Both the release notes and the license texts are built into **cDuck.exe**
+and work offline. **Source on GitHub** opens the project in your browser.
+
 ## Updates
 
 By default, the desktop app checks GitHub for a newer stable release
@@ -536,7 +563,9 @@ the previous version beside it as `cDuck-v<version>.exe.bak`. To roll back,
 quit cDuck, move the new executable aside and rename the backup to **cDuck.exe**.
 If that backup name already exists, move the older backup to another folder
 before trying again. For a renamed executable, a read-only folder or a fresh
-copy of the bundled documentation and notices, use the full ZIP.
+copy of the bundled guide, use the full ZIP. Your
+[settings backup](#restore-settings-after-an-upgrade) is separate from
+the executable backup.
 
 ## Updating from an earlier version
 
@@ -555,6 +584,28 @@ following steps for v0.7.x or any manual update.
    move the Discord meter, click the sliders beside **Discord**, enable
    **Isolate app audio** and click **Save**.
 
+## Restore settings after an upgrade
+
+When you upgrade to v0.10.0, cDuck makes an exact copy of your existing
+`settings.json` in `%APPDATA%\cDuck`. This also works on first launch
+after a manual ZIP upgrade. The backup is named `settings.before-v0.10.0.json`.
+If that name already exists, cDuck reuses an identical copy or keeps
+both by adding a number, such as `settings.before-v0.10.0.1.json`.
+
+Restoring a backup brings back **all** profiles and preferences from
+that point. Keep a copy of your current settings in case you change your mind.
+
+1. Right-click the tray icon and choose **Quit cDuck**. Closing the
+   window normally leaves cDuck running.
+2. Paste `%APPDATA%\cDuck` into File Explorer's address bar. Show file
+   name extensions and move `settings.json` to a safe, private folder.
+3. Select the backup you want. Press **Ctrl+C** and then **Ctrl+V** in
+   the same folder. Rename the copy to `settings.json`. Leave the
+   original backup, `versions.json` and `volumes.json` in place.
+4. Start cDuck and check your profiles, device rules and shortcuts.
+   If you want to undo the restore, quit cDuck and put your saved
+   `settings.json` back.
+
 ## Privacy and local data
 
 cDuck checks audio levels on your PC. Isolated app audio and direct mic
@@ -569,11 +620,14 @@ profiles or keyboard bindings with these requests. It never uploads reports.
 See [Updates](#updates) to disable automatic checks. Console commands don't
 check for updates.
 
-By default cDuck stores its data in `%APPDATA%\cDuck`.
+By default cDuck stores its data in `%APPDATA%\cDuck`. If you've set
+`CDUCK_DATA_DIR`, use that folder for settings and backups instead.
 
 | Item | What it contains |
 | --- | --- |
-| `settings.json` | Profiles, selected apps and devices, output rules with device names and IDs, keyboard or mouse bindings, paths to any custom shortcut sounds and other preferences. |
+| `settings.json` | Profiles, selected apps and devices, output rules with device names and IDs, keyboard or mouse bindings, paths to custom shortcut sounds, preferences and the version that saved them. |
+| `settings.before-v<version>.json` and numbered copies | Local [upgrade backups](#restore-settings-after-an-upgrade) with the same private information as the original settings file. Sound files themselves aren't copied. |
+| `versions.json` | The upgrade version and whether you've dismissed **What's new**. |
 | `volumes.json` | Windows audio session identifiers, app names, volume levels and timestamps for pending restores. These identifiers may contain local paths. |
 | `WebView2` | The local browser profile used to display the desktop window. |
 
@@ -584,10 +638,11 @@ symbol if neither source works. Exported profiles and diagnostic reports
 are separate files in the locations you choose. Neither includes custom
 shortcut sounds or their paths.
 
-Keep settings and volume history private. To remove cDuck, disable
+Keep settings, backups and volume history private. cDuck retains upgrade
+backups locally until you remove them. To remove cDuck, disable
 **Start with Windows**, save and choose **Quit cDuck** to restore volumes.
 You can then delete the files you extracted. Delete the data folder only
-if you also want to discard your profiles and pending volume restores.
+if you also want to discard your profiles, backups and pending volume restores.
 
 ## Troubleshooting
 
@@ -599,7 +654,8 @@ if you also want to discard your profiles and pending volume restores.
 | No sound after sleep, hibernation or unplugging a headset | Check the default Windows output and play audio. Open **Diagnostics → Devices** to see whether Windows has made the device available again. Check **Settings → Output devices** if your profile changed. |
 | The Discord or mic meter is stuck | Check **Diagnostics → Triggers**. Rejoin the call or [check the selected mic](#if-the-microphone-stays-silent). |
 | Volume recovery is unavailable | Check free space and write access to the [data folder](#privacy-and-local-data). Quit cDuck and back up `volumes.json` before repairing it. Check any affected sliders in Windows Volume mixer. |
-| Settings cannot be read | With cDuck closed, back up `settings.json`. Rename it to start fresh, or restore a working copy to keep your profiles. |
+| Settings cannot be read | Quit cDuck and keep a copy of `settings.json`. Rename it to start fresh, or [restore a backup](#restore-settings-after-an-upgrade) to keep your profiles. |
+| cDuck can't back up settings | Check free space and write access to the [data folder](#privacy-and-local-data), then retry the upgrade. |
 | Another copy controls audio | Quit the tray copy or press **Q** in a running `--duck` console. Only one controller can change volumes at a time. |
 
 ## Help and source code

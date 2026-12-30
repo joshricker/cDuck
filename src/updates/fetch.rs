@@ -47,7 +47,7 @@ struct Asset {
     digest: Option<String>,
 }
 
-fn version(input: &str) -> Option<[u32; 3]> {
+pub(crate) fn version(input: &str) -> Option<[u32; 3]> {
     let mut parts = input.split('.');
     let mut numbers = [0; 3];
     for n in &mut numbers {

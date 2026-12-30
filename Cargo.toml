@@ -1,6 +1,6 @@
 [package]
 name = "cduck"
-version = "0.9.9"
+version = "0.10.0"
 edition = "2024"
 description = "Automatic audio ducking for Windows voice chat"
 # Additional permission under GPL section 7 in WEBVIEW2-EXCEPTION.txt.
@@ -13,6 +13,7 @@ include = [
     "ui/diagnostics.js", "ui/diagnostics.css",
     "ui/desktop.js", "ui/desktop.css",
     "ui/indicator.js", "ui/indicator.css",
+    "ui/about.js", "ui/about.css", "tools/ThirdPartyNotices.txt",
     "ui/duck.svg", "ui/duck.base64", "ui/duck.ico", "ui/duck.rgba",
     "tools/build-icon.rs", "tools/notices.ps1", "tools/package.ps1", "tools/source.ps1",
     "tools/webview2-rs-LICENSE",
@@ -23,7 +24,7 @@ include = [
     "docs/images/cduck.png", "docs/images/isolation.png", "docs/images/mic.png", "docs/images/push.png",
     "docs/images/diagnostics.png", "docs/images/compact.png", "docs/images/recovery.png",
     "docs/images/settings.png", "docs/images/outputs.png", "docs/images/indicator.png",
-    "docs/images/indicator-settings.png", "docs/images/custom-sounds.png",
+    "docs/images/indicator-settings.png", "docs/images/custom-sounds.png", "docs/images/about.png",
 ]
 publish = false
 
@@ -68,4 +69,5 @@ windows = { version = "0.101", features = [
 ] }
 
 [target.'cfg(windows)'.build-dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 winresource = "0.1.34"

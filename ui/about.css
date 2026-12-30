@@ -1,0 +1,38 @@
+/* GNU GPL v3 only. See WEBVIEW2-EXCEPTION.txt for the section 7 permission. */
+
+#popup:has(.about-view, .news-view) { width: min(510px, 94vw) }
+#popup:has(.about-view) #actions .text-button { margin-right: auto; padding-left: 2px }
+.about-view, .notice-view { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr) }
+.about-brand {
+  background: var(--inset); border-radius: 10px; border: 1px solid var(--edge);
+  display: flex; gap: 16px; align-items: center; padding: 20px;
+}
+.about-brand img { width: 62px }
+.about-brand h2 { display: flex; align-items: center; gap: 12px; font-size: 26px; font-weight: 750 }
+.about-brand h2 span { color: var(--accent); font-size: 14px; font-weight: 600; user-select: text }
+.about-links { display: flex; gap: 10px; flex-wrap: wrap }
+.about-links button { flex: 1 0 auto; min-height: 38px }
+.about-links svg, .news-item svg { color: var(--accent) }
+.about-terms { padding: 4px 1px; user-select: text }
+.about-terms p, .news-item p { margin-top: 4px }
+.news-item { display: flex; align-items: flex-start; gap: 14px; padding: 13px 0 }
+.news-item:first-child { padding-top: 0 }
+.news-item:last-child { padding-bottom: 0 }
+.news-item + .news-item { border-top: 1px solid var(--edge) }
+.news-item svg { margin-top: 2px }
+.news-item p { overflow-wrap: anywhere }
+@media (max-height: 550px) {
+  .news-item { padding-block: 8px }
+}
+#popup:has(.notice-view) { width: min(770px, 94vw) }
+.notice-view select { width: min(100%, 320px) }
+.notice-view textarea {
+  resize: none; height: clamp(150px, 53vh, 530px); user-select: text;
+  background: var(--inset); color: var(--text); font: 13px/1.55 Consolas, monospace;
+  padding: 14px; border: 1px solid var(--edge); border-radius: 8px; overflow-wrap: anywhere;
+}
+@media (max-width: 500px) {
+  .about-brand { gap: 10px; padding: 12px }
+  .about-brand img { width: 46px }
+  .about-brand h2 { font-size: 21px }
+}

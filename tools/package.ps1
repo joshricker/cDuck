@@ -48,7 +48,7 @@ try {
         }
     }
     $notices = Join-Path $project.target_directory 'ThirdPartyNotices.txt'
-    & (Join-Path $PSScriptRoot 'notices.ps1') -Destination $notices
+    & (Join-Path $PSScriptRoot 'notices.ps1') -Destination $notices -Check
     if (!$OutputDirectory) { $OutputDirectory = $project.target_directory }
     $out = [IO.Directory]::CreateDirectory($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory))
     $source = Join-Path $out.FullName "cDuck-v$version-source.zip"

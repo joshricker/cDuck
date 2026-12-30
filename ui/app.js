@@ -107,7 +107,8 @@ function slider(obj, key, label, min, max, unit, edit, commit) {
     edit?.();
   });
   function refresh(n) {
-    value.textContent = key === 'thresholdDb' && n === -80 && 'min' in obj ? 'Off' : n + unit;
+    value.textContent = key === 'confirmationMs' ? (n / 1000).toFixed(1) + ' s'
+      : key === 'thresholdDb' && n === -80 && 'min' in obj ? 'Off' : n + unit;
     input.setAttribute('aria-valuetext', value.textContent);
     input.style.setProperty('--pct', 100 * (n - min) / (max - min) + '%');
   }
@@ -998,37 +999,44 @@ function outputSettings(draft) {
   return section;
 }
 
-function customCues(draft, preview) {
+function customCues(draft, player, warnings) {
   const panel = element('div', 'custom-cues');
   let picking;
   for (const enabled of [true, false]) {
     const name = enabled ? 'On' : 'Off';
     const key = enabled ? 'on' : 'off';
     const row = element('div', 'cue-file');
-    const play = button(name, () => preview(enabled), '', 'play');
-    play.title = 'Preview ' + name + ' sound';
-    play.setAttribute('aria-label', play.title);
+    const play = player.button(enabled);
     const file = element('span', 'copy');
     file.setAttribute('role', 'status');
+    const warning = element('small', 'cue-warning');
+    warning.id = 'cueWarning-' + key;
+    warning.setAttribute('role', 'status');
     const choose = button('', () => {
+      player.stop();
       picking = {enabled, update};
       message('');
       send('chooseCue', {enabled});
     }, 'text-button');
     choose.setAttribute('aria-label', 'Choose ' + name + ' sound');
     const reset = tool('Reset ' + name + ' sound to Glass', 'close', () => {
+      player.stop();
       message('');
       update(null);
       choose.focus();
     });
-    function update(path) {
+    function update(path, problem) {
       draft.customSounds[key] = path;
       file.textContent = file.title = path ? path.split(/[\\/]/).pop() : 'Glass';
       choose.textContent = path ? 'Replace…' : 'Choose…';
       reset.hidden = !path;
+      warning.textContent = path && problem ? problem : '';
+      warning.hidden = !warning.textContent;
+      if (warning.hidden) choose.removeAttribute('aria-describedby');
+      else choose.setAttribute('aria-describedby', warning.id);
     }
-    update(draft.customSounds[key]);
-    row.append(play, file, choose, reset);
+    update(draft.customSounds[key], warnings?.[key]);
+    row.append(play, file, choose, reset, warning);
     panel.append(row);
   }
   panel.append(element('small', '',
@@ -1044,12 +1052,62 @@ function customCues(draft, preview) {
   return panel;
 }
 
-function shortcutSettings(draft, commit) {
+// The host can interrupt a preview with the real shortcut. A previous
+// playback result must never clear the newly selected preview.
+let previewId = 0;
+function cuePlayer(draft, controls) {
+  let active, timer;
+  function finish() {
+    clearTimeout(timer);
+    active?.paint(false);
+    active = null;
+  }
+  function stop() {
+    if (!active) return;
+    finish();
+    send('stopCue');
+  }
+  function previewButton(enabled, description = '') {
+    const name = enabled ? 'On' : 'Off';
+    const play = button(name + description, () => {
+      const repeat = active?.button === play;
+      stop();
+      if (repeat) return;
+      message('');
+      active = {button: play, paint, id: ++previewId};
+      paint(true);
+      send('previewCue', {
+        id: active.id, style: draft.soundStyle, enabled, volume: draft.soundVolume,
+        path: draft.soundStyle === 'custom' ? draft.customSounds[enabled ? 'on' : 'off'] : null
+      });
+    }, '', 'play');
+    function paint(playing) {
+      play.classList.toggle('cue-playing', playing);
+      play.title = (playing ? 'Stop ' : 'Preview ') + name + ' sound' + description;
+      play.setAttribute('aria-label', play.title);
+    }
+    paint(false);
+    return play;
+  }
+  window.cduckStopCue = stop;
+  window.cduckCueResult = (problem, duration, id) => {
+    if (!active || (id != null && id !== active.id)) return;
+    if (!$('popup').open || !controls.isConnected) return stop();
+    if (problem) message(problem);
+    if (problem || !duration) finish();
+    else timer = setTimeout(finish, duration);
+  };
+  return {button: previewButton, stop};
+}
+
+function shortcutSettings(draft, commit, warnings) {
   const section = element('div', 'shortcut-settings');
   const controls = element('fieldset', 'shortcut-controls');
+  const player = cuePlayer(draft, controls);
   controls.disabled = !draft.hotkey;
   const title = element('div', 'settings-title');
   title.append(icon('keyboard'), setting('Toggle ducking shortcut', draft.hotkey, on => {
+    player.stop();
     draft.hotkey = on;
     controls.disabled = !on;
     message('');
@@ -1060,6 +1118,7 @@ function shortcutSettings(draft, commit) {
   const picker = keyPicker('Ducking shortcut', () => draft.toggleKey, key => {
     draft.toggleKey = key;
   }, toggleProblem, listening => {
+    if (listening) player.stop();
     reset.disabled = listening || sameShortcut(draft.toggleKey, defaultToggleKey);
     commit.disabled = listening;
   });
@@ -1074,24 +1133,20 @@ function shortcutSettings(draft, commit) {
   }
   sounds.value = draft.soundStyle;
   style.append(sounds);
-  const preview = enabled => send('previewCue', {
-    style: draft.soundStyle, enabled,
-    path: draft.soundStyle === 'custom' ? draft.customSounds[enabled ? 'on' : 'off'] : null
-  });
-  window.cduckCueResult = problem => {
-    if ($('popup').open && controls.isConnected) message(problem || '');
-  };
+  const volume = slider(draft, 'soundVolume', 'Sound volume', 0, 100, '%', player.stop);
+  volume.classList.add('cue-volume');
   const previews = element('div', 'cue-preview');
   previews.append(
-    button('On · rising', () => preview(true), '', 'play'),
-    button('Off · double', () => preview(false), '', 'play')
+    player.button(true, ' · rising'),
+    player.button(false, ' · double')
   );
-  const files = customCues(draft, preview);
+  const files = customCues(draft, player, warnings);
   function showStyle() {
     previews.hidden = sounds.value === 'custom';
     files.hidden = !previews.hidden;
   }
   sounds.onchange = () => {
+    player.stop();
     draft.soundStyle = sounds.value;
     message('');
     showStyle();
@@ -1100,9 +1155,11 @@ function shortcutSettings(draft, commit) {
   showStyle();
   controls.append(picker.row,
     element('small', '', 'Use Ctrl or Alt with a key, or a function key. Esc cancels.'),
-    setting('Shortcut sounds', draft.toggleSounds, on => { draft.toggleSounds = on; },
-      'Play a sound when you use the shortcut.'),
-    style, previews, files);
+    setting('Shortcut sounds', draft.toggleSounds, on => {
+      player.stop();
+      draft.toggleSounds = on;
+    }, 'Play a sound when you use the shortcut.'),
+    style, volume, previews, files);
   return section;
 }
 
@@ -1129,10 +1186,10 @@ function accentPicker(draft) {
   return row;
 }
 
-function preferences({enabled, moved, temporary, error}) {
+function preferences({enabled, moved, temporary, error, warnings = {}}) {
   if ($('popup').open) return;
   const draft = {
-    hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, soundStyle: 'glass',
+    hotkey: true, toggleKey: defaultToggleKey, toggleSounds: true, soundStyle: 'glass', soundVolume: 100,
     outputSwitching: false, accent: 'gold', showIndicator: false, ...settings,
     indicator: {...indicatorDefaults, ...settings.indicator},
     indicatorEvents: {...indicatorEventDefaults, ...settings.indicatorEvents},
@@ -1144,6 +1201,7 @@ function preferences({enabled, moved, temporary, error}) {
   $('popup').addEventListener('close', () => {
     if (appearanceDraft !== draft) return;
     appearanceDraft = null;
+    window.cduckStopCue?.();
     send('discardCueDraft');
     applyAppearance();
   }, {once: true});
@@ -1194,6 +1252,7 @@ function preferences({enabled, moved, temporary, error}) {
     draft.showIndicator = on;
   });
   const customize = button('Customize', () => {
+    window.cduckStopCue?.();
     const scroll = $('content').scrollTop;
     editIndicator(draft, commit, () => {
       enabledIndicator.checked = draft.showIndicator;
@@ -1214,14 +1273,20 @@ function preferences({enabled, moved, temporary, error}) {
     setting('Light theme', draft.lightTheme, on => { draft.lightTheme = on; applyAppearance(); }),
     accentPicker(draft));
   const grid = element('div', 'preferences');
-  grid.append(general, shortcutSettings(draft, commit), updates, outputSettings(draft));
+  grid.append(general, shortcutSettings(draft, commit, warnings), updates, outputSettings(draft));
+  const about = button('About cDuck', () => {
+    window.cduckStopCue?.();
+    const scroll = $('content').scrollTop;
+    showAbout(() => {
+      showSettings();
+      $('content').scrollTop = scroll;
+      about.focus({preventScroll: true});
+    });
+  }, 'text-button');
   function showSettings() {
-    dialog('Settings', [
-      grid,
-      element('small', 'license-note', '© 2026 Codec. You may modify and redistribute cDuck under GNU GPL version 3 only. '
-        + 'No warranty. See LICENSE and WEBVIEW2-EXCEPTION.txt.')
-    ], [
+    dialog('Settings', [grid], [
       button('Quit cDuck', () => send('quit'), 'danger'),
+      about,
       cancel(),
       commit
     ]);
@@ -1294,7 +1359,9 @@ function profiles() {
 
 // The host uses its own release metadata. Buttons send only the selected
 // operation, never file paths, shell commands or addresses.
+let installedVersion;
 function showUpdate({state, current, version, error}) {
+  installedVersion = current;
   const offer = Boolean(version);
   const busy = state === 'checking' || state === 'downloading';
   const states = {
@@ -1362,7 +1429,7 @@ window.cduckPreferences = preferences;
 window.cduckOutputProfile = index => {
   if (!settings?.profiles[index] || settings.active === index) return;
   // Profile editors hold references to the old profile. Global settings can stay open.
-  if ($('popup').open && !$('content').querySelector('.output-devices, .indicator-editor')) close();
+  if ($('popup').open && !$('content').querySelector('.output-devices, .indicator-editor, .about-view, .news-view, .notice-view')) close();
   clearTriggerUndo();
   settings.active = index;
   render();

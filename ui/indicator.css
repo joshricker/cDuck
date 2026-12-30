@@ -55,7 +55,6 @@
 .indicator-controls .settings-title { min-height: 31px; font-size: 14px; padding-bottom: 9px;
   border-bottom: 1px solid var(--edge); box-sizing: content-box }
 .indicator-controls select { margin-left: auto }
-.indicator-controls small { line-height: 1.45 }
 .indicator-placement { display: flex; gap: 15px; align-items: center }
 .indicator-axes { flex: 1; min-width: 0; display: grid; gap: 9px }
 .indicator-anchors { position: relative; flex: none; display: grid; grid-template-columns: repeat(3, 1fr);
@@ -71,7 +70,7 @@
 @media (max-height: 690px), (max-width: 805px) {
   #popup:has(.indicator-editor) { padding: 12px 14px; gap: 10px }
   .indicator-editor { gap: 9px }
-  .indicator-stage { height: 104px }
+  .indicator-stage { height: clamp(68px, 96vh - 495px, 104px) }
   .indicator-toolbar .indicator-events { gap: 10px }
   .indicator-controls, .indicator-details { padding: 8px 10px }
   .indicator-choices label { font-size: 12px; gap: 4px }
@@ -94,7 +93,10 @@
   .indicator-editor { gap: 7px }
   .indicator-stage { height: 68px }
   .indicator-samples { margin: -2px 0; justify-content: center }
-  .indicator-hint, .indicator-controls small { display: none }
+  .indicator-hint { display: none }
+  .indicator-controls .slider { display: grid; grid-template-columns: 60% 1fr; gap: 8px; align-items: center }
+  .indicator-controls .slider-caption { font-size: 12px }
+  .indicator-axes .slider { grid-template-columns: 1fr; gap: 0 }
   .indicator-controls { padding-block: 5px; gap: 4px }
   .indicator-controls .settings-title { padding-bottom: 4px; min-height: 27px }
   .indicator-editor select { min-height: 27px }

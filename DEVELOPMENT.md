@@ -6,9 +6,12 @@ Use Windows x64 with [stable Rust](https://rust-lang.org/tools/install/)
 with the **Desktop development with C++** workload. The desktop window uses
 the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 Clone the repository or extract the release's **-source.zip**. In the
-folder containing `Cargo.toml`, open PowerShell and start a debug build.
+folder containing `Cargo.toml`, open PowerShell. Install the Rust documentation
+component for the standard library notices embedded in every build, then
+start a debug build.
 
 ```powershell
+rustup component add rust-docs
 cargo run --locked
 ```
 
@@ -98,7 +101,21 @@ sample app and device names for screenshots. List new images in
 
 ### Dependency notices
 
+`build.rs` compresses the GPL, the WebView2 permission, third-party notices
+and the active Rust toolchain's library notices into the executable.
+Settings → About cDuck reads them on demand, including after an in-app update.
+The Windows ZIP also carries copies for reading outside the app.
+
 `tools/notices.ps1` reads license files from the locked Cargo dependencies.
+After changing dependencies, fetch them with a locked build and refresh
+the checked-in copy in PowerShell 7. Review the diff, rebuild and run
+the checks. Packaging and CI check the file for changes.
+
+```powershell
+./tools/notices.ps1 -Destination tools/ThirdPartyNotices.txt
+./tools/notices.ps1 -Check
+```
+
 The three WebView2 bindings share
 the [upstream MIT license](https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE)
 in `tools/webview2-rs-LICENSE` because their crates omit the workspace license.
@@ -123,6 +140,8 @@ update the SDK version and SHA-256 in `tools/notices.ps1`.
 | `src/desktop/indicator.rs` | Renders tray states and the tooltip with the active trigger, reduction and profile. |
 | `src/desktop/overlay.rs` | Renders the click-through indicator and its preview at the selected scale, opacity and position. |
 | `ui/indicator.js`, `ui/indicator.css` | Edit the indicator layout and position, preview it on the desktop and save with Settings. |
+| `ui/about.js`, `ui/about.css` | Show version highlights and the offline license reader. |
+| `src/upgrade.rs` | Preserve settings before upgrades and remember when the user dismisses What's new. |
 | `src/desktop/display.rs` | Fits the desktop window to the display work area as scaling changes. |
 | `src/desktop/power.rs` | Forwards sleep, resume and shutdown notifications to the audio worker. |
 | `src/worker/outputs.rs` | Tracks playback endpoints and applies optional rules on a default output change. |
@@ -163,6 +182,7 @@ recovery files with simulated volume changes.
 ```powershell
 cargo fmt --check
 cargo test --locked
+./tools/notices.ps1 -Check
 cargo clippy --locked --all-targets -- -D warnings
 cargo build --locked --release
 ```
@@ -205,7 +225,10 @@ For **Custom**, choose a WAV for On and an Ogg file for Off. Preview
 both, save, restart and toggle rapidly. Replace one with an MP3 and
 cancel. Verify the saved pair is unchanged. Remove one selection, save
 and check that only that direction plays Glass. Test missing and invalid
-files with disposable copies. Check that exported profiles omit paths.
+files with disposable copies. Check the warning beside the missing file.
+Start a long preview and click the same button again to stop it. Try
+zero and half volume, then save and check the real shortcut. Check that
+exported profiles omit paths.
 
 The compressed files under `tests/sounds` are original one-second stereo
 sine tones for decoder tests. The tests check frequency on both channels,
@@ -240,7 +263,9 @@ displays, try both display options and different Windows scale factors.
 
 With the indicator enabled, clear **While ducking**. Mute shortcut sounds
 and toggle ducking rapidly while in the tray. Only the most recent state
-should appear, for two seconds. Switch between outputs configured to
+should appear, for two seconds by default. Try **On/off duration** at
+0.5 and 10 seconds and verify both the preview and the live notification.
+Ordinary ducking should keep following the trigger. Switch between outputs configured to
 enable and pause ducking. Check for **Output switch** only when the state
 changes. Uncheck each event in turn and verify the rule or shortcut
 still works silently. Preview each sample with **Enabled** off and verify
@@ -280,6 +305,13 @@ restart and check both outputs again. A disconnected assignment should
 remain visible until cleared and the same device cannot fill both roles.
 
 ### Updates
+
+Use a disposable data folder with an older settings file. Keep a copy
+and compare its bytes with the new `settings.before-v<version>.json`.
+Dismiss **What's new** and check that it stays dismissed after a restart.
+Open **Settings → About cDuck** from a folder containing only the EXE.
+Reopen **What's new** and read all four license documents offline. Check
+that returning to Settings keeps any unsaved edits.
 
 Run `cargo test --locked github_download_and_verify -- --ignored --nocapture`
 to check the public release and verify the Windows ZIP in memory. This

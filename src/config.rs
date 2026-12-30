@@ -31,6 +31,8 @@ pub struct Settings {
     pub toggle_key: Binding,
     #[serde(default = "default_toggle_sounds")]
     pub toggle_sounds: bool,
+    #[serde(default = "default_sound_volume")]
+    pub sound_volume: u8,
     #[serde(default)]
     pub sound_style: SoundStyle,
     #[serde(default)]
@@ -79,6 +81,7 @@ impl IndicatorEvents {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct IndicatorStyle {
+    pub confirmation_ms: u16,
     pub icon: bool,
     pub title: bool,
     pub source: bool,
@@ -96,6 +99,7 @@ pub struct IndicatorStyle {
 impl Default for IndicatorStyle {
     fn default() -> Self {
         Self {
+            confirmation_ms: 2000,
             icon: true,
             title: true,
             source: true,
@@ -118,6 +122,7 @@ impl IndicatorStyle {
             self.icon = true;
         }
         self.scale = self.scale.clamp(50, 160);
+        self.confirmation_ms = self.confirmation_ms.clamp(500, 10_000);
         self.opacity = self.opacity.clamp(10, 100);
         self.background = self.background.min(100);
         self.x = self.x.min(100);
@@ -157,6 +162,10 @@ pub struct OutputAction {
 
 fn default_toggle_sounds() -> bool {
     true
+}
+
+fn default_sound_volume() -> u8 {
+    100
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -312,6 +321,7 @@ impl Default for Settings {
             hotkey: true,
             toggle_key: shortcut::default_key(),
             toggle_sounds: default_toggle_sounds(),
+            sound_volume: default_sound_volume(),
             sound_style: SoundStyle::default(),
             custom_sounds: CustomSounds::default(),
             light_theme: false,
@@ -426,6 +436,9 @@ impl Settings {
         if self.profiles.len() > MAX_PROFILES || self.active >= self.profiles.len() {
             return Err(invalid("Select a valid profile (up to 32 profiles)."));
         }
+        if self.sound_volume > 100 {
+            return Err(invalid("Set shortcut sound volume between 0% and 100%."));
+        }
         if !self.indicator_events.any() {
             return Err(invalid(
                 "Choose at least one event for the on-screen indicator.",
@@ -433,7 +446,7 @@ impl Settings {
         }
         if self.indicator != self.indicator.normalized() {
             return Err(invalid(
-                "Keep at least one indicator detail and check the size, opacity and position.",
+                "Keep at least one indicator detail and check the duration, size, opacity and position.",
             ));
         }
         if self.output_rules.len() > MAX_OUTPUT_RULES {
@@ -488,6 +501,7 @@ impl Settings {
             serde_json::from_slice(&bytes).map_err(|e| invalid(&e.to_string()))?;
         // A hand-edited display setting should not stop audio control.
         settings.indicator = settings.indicator.normalized();
+        settings.sound_volume = settings.sound_volume.min(100);
         if !settings.indicator_events.any() {
             settings.show_indicator = false;
             settings.indicator_events = IndicatorEvents::default();
@@ -500,7 +514,9 @@ impl Settings {
         self.validate()?;
         fs::create_dir_all(dir)?;
         let temp = dir.join(format!("settings.{}.tmp", std::process::id()));
-        fs::write(&temp, serde_json::to_vec_pretty(self)?)?;
+        let mut saved = serde_json::to_value(self)?;
+        saved["savedVersion"] = env!("CARGO_PKG_VERSION").into();
+        fs::write(&temp, serde_json::to_vec_pretty(&saved)?)?;
         fs::rename(temp, dir.join("settings.json"))
     }
 }
@@ -550,6 +566,7 @@ mod tests {
     #[test]
     fn normalize_out_of_range_or_empty_indicator() {
         let bad = IndicatorStyle {
+            confirmation_ms: 30,
             icon: false,
             title: false,
             source: false,
@@ -564,6 +581,7 @@ mod tests {
             primary: true,
         };
         let good = bad.normalized();
+        assert_eq!(good.confirmation_ms, 500);
         assert!(good.icon && !good.source && !good.title && !good.amount && !good.bar);
         assert_eq!((good.opacity, good.background, good.scale), (10, 100, 50));
         assert_eq!((good.x, good.y, good.inset), (100, 100, 100));
@@ -808,11 +826,13 @@ mod tests {
         let mut legacy = serde_json::to_value(&defaults).unwrap();
         legacy.as_object_mut().unwrap().remove("soundStyle");
         legacy.as_object_mut().unwrap().remove("customSounds");
+        legacy.as_object_mut().unwrap().remove("soundVolume");
         legacy["toggleSounds"] = false.into();
         legacy["toggleKey"]["key"] = b'K'.into();
         let upgraded: Settings = serde_json::from_value(legacy).unwrap();
         assert_eq!(upgraded.sound_style, SoundStyle::Glass);
         assert_eq!(upgraded.custom_sounds, CustomSounds::default());
+        assert_eq!(upgraded.sound_volume, 100);
         assert!(!upgraded.toggle_sounds);
         assert_eq!(upgraded.toggle_key.key, b'K');
         for style in ["glass", "spark", "switch", "drop", "original", "custom"] {
@@ -865,6 +885,8 @@ mod tests {
         settings.profiles[1].reduction = 60;
         settings.toggle_key.key = b'M';
         settings.toggle_sounds = false;
+        settings.sound_volume = 46;
+        settings.indicator.confirmation_ms = 7400;
         settings.sound_style = SoundStyle::Switch;
         settings.custom_sounds.on = Some(r"C:\Sounds\soft.wav".into());
         settings.output_switching = true;

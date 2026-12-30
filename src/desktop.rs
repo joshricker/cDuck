@@ -62,6 +62,8 @@ fn document() -> String {
         .replace(r#"<link rel="stylesheet" href="diagnostics.css">"#, concat!("<style>", include_str!("../ui/diagnostics.css"), "</style>"))
         .replace(r#"<link rel="stylesheet" href="desktop.css">"#, concat!("<style>", include_str!("../ui/desktop.css"), "</style>"))
         .replace(r#"<link rel="stylesheet" href="indicator.css">"#, concat!("<style>", include_str!("../ui/indicator.css"), "</style>"))
+        .replace(r#"<link rel="stylesheet" href="about.css">"#, concat!("<style>", include_str!("../ui/about.css"), "</style>"))
+        .replace(r#"<script src="about.js"></script>"#, concat!("<script>", include_str!("../ui/about.js"), "</script>"))
         .replace(r#"<script src="indicator.js"></script>"#, concat!("<script>", include_str!("../ui/indicator.js"), "</script>"))
         .replace(r#"<script src="desktop.js"></script>"#, concat!("<script>", include_str!("../ui/desktop.js"), "</script>"))
         .replace(r#"<script src="app.js"></script>"#, concat!("<script>", include_str!("../ui/app.js"), "</script>"))
@@ -268,8 +270,6 @@ impl Confirmation {
 struct Status(Option<(Confirmation, Instant)>);
 
 impl Status {
-    const DURATION: Duration = Duration::from_secs(2);
-
     fn changed(
         &mut self,
         previous: bool,
@@ -280,9 +280,10 @@ impl Status {
     ) {
         if previous != enabled {
             let event = Confirmation { enabled, source };
-            self.0 = event
-                .allowed(settings)
-                .then_some((event, now + Self::DURATION));
+            self.0 = event.allowed(settings).then_some((
+                event,
+                now + Duration::from_millis(settings.indicator.confirmation_ms.into()),
+            ));
         }
     }
 
@@ -350,6 +351,7 @@ struct Desktop {
     window: Window,
     ready: bool,
     first_launch: bool,
+    whats_new: bool,
     pending_profile: Option<config::Profile>,
     full_size: Option<(LogicalSize<f64>, bool)>,
     fit_pending: bool,
@@ -495,6 +497,10 @@ impl Desktop {
         let foreground = self.window.is_visible() && !self.window.is_minimized();
         if !foreground {
             self.indicator_sample = None;
+            if self.foreground {
+                self.cues.stop_preview();
+                self.script("window.cduckCueResult?.(null, 0)");
+            }
         }
         if self.view.is_some() && self.ready && !self.window.is_visible() {
             if self.hidden_since.is_none() {
@@ -676,7 +682,32 @@ impl Desktop {
                     self.script("window.cduckShowUpdates()");
                 } else if std::mem::take(&mut self.first_launch) {
                     self.script("window.cduckSetup()");
+                } else if self.whats_new {
+                    self.script("window.cduckWhatsNew()");
                 }
+            }
+            Some("dismissNews") if self.whats_new => {
+                self.whats_new = false;
+                if let Err(e) =
+                    config::state_dir().and_then(|dir| crate::upgrade::acknowledge(&dir))
+                {
+                    self.error = Some(format!("Could not remember that you read What's new. {e}"));
+                }
+            }
+            Some("readNotice") => {
+                use base64::prelude::*;
+                let key = &command["key"];
+                let bytes: &[u8] = match key.as_str() {
+                    Some("gpl") => include_bytes!(concat!(env!("OUT_DIR"), "/gpl.z")),
+                    Some("exception") => include_bytes!(concat!(env!("OUT_DIR"), "/exception.z")),
+                    Some("third") => include_bytes!(concat!(env!("OUT_DIR"), "/third.z")),
+                    Some("rust") => include_bytes!(concat!(env!("OUT_DIR"), "/rust.z")),
+                    _ => return true,
+                };
+                self.script(&format!(
+                    "window.cduckNotice?.({key}, '{}')",
+                    BASE64_STANDARD.encode(bytes)
+                ));
             }
             Some("diagnostics" | "clearDiagnostics" | "recovery" | "restoreVolume") => {
                 self.send(message)
@@ -711,14 +742,17 @@ impl Desktop {
                 }
                 self.update_status();
             }
-            Some("releasePage") => {
-                // SAFETY: The native handler opens only this fixed HTTPS URL
-                // when the user chooses Release notes. IPC supplies no URL.
+            Some(page @ ("releasePage" | "projectPage")) => {
+                // SAFETY: These addresses are fixed. IPC supplies no URL.
                 unsafe {
                     ShellExecuteW(
                         Some(HWND(self.window.hwnd() as _)),
                         w!("open"),
-                        w!("https://github.com/joshricker/cDuck/releases/latest"),
+                        if page == "projectPage" {
+                            w!("https://github.com/joshricker/cDuck")
+                        } else {
+                            w!("https://github.com/joshricker/cDuck/releases/latest")
+                        },
                         None,
                         None,
                         SW_SHOWNORMAL,
@@ -729,7 +763,8 @@ impl Desktop {
                 self.cues.discard();
                 // Read the actual shortcut each time Settings opens. The user
                 // may have removed it or moved the executable between launches.
-                let state = startup::status();
+                let mut state = startup::status();
+                state["warnings"] = self.cues.file_warnings(&self.worker.settings.custom_sounds);
                 self.script(&format!("window.cduckPreferences({state})"));
             }
             Some("save") => {
@@ -768,7 +803,7 @@ impl Desktop {
                     if sample.screen {
                         self.status = Status::default();
                         let duration = if sample.confirmation.is_some() {
-                            Status::DURATION
+                            Duration::from_millis(sample.style.confirmation_ms.into())
                         } else {
                             IndicatorSample::DURATION
                         };
@@ -793,6 +828,7 @@ impl Desktop {
                     self.script(&format!("window.cduckCueChosen?.({reply})"));
                 }
             }
+            Some("stopCue") => self.cues.stop_preview(),
             Some("previewCue") => {
                 if let Some(enabled) = command["enabled"].as_bool() {
                     // Preview the unsaved choice without changing the active hotkey.
@@ -803,10 +839,15 @@ impl Desktop {
                                 style,
                                 enabled,
                                 command["path"].as_str().map(std::path::Path::new),
+                                command["volume"].as_u64().unwrap_or(100).min(100) as u8,
                             )
                         });
+                    let id = command["id"].as_u64().unwrap_or_default();
+                    let duration = result.unwrap_or_default().as_millis();
                     let error = json!(result.err());
-                    self.script(&format!("window.cduckCueResult({error})"));
+                    self.script(&format!(
+                        "window.cduckCueResult?.({error}, {duration}, {id})"
+                    ));
                 }
             }
             Some("capture") => self.capture(command["active"] == true),
@@ -888,13 +929,21 @@ impl Desktop {
                 );
                 // This cue confirms the controller state, never an individual
                 // duck, a UI switch, a tray click or push-to-talk activity.
-                if self.worker.enabled != previous
-                    && self.worker.settings.toggle_sounds
-                    && let Err(error) = self
-                        .cues
-                        .toggle(self.worker.settings.sound_style, self.worker.enabled)
-                {
-                    self.error = Some(error.into());
+                if self.worker.enabled != previous {
+                    self.cues.stop_preview();
+                    if self.ready && self.foreground {
+                        self.script("window.cduckCueResult?.(null, 0)");
+                    }
+                    let settings = &self.worker.settings;
+                    if settings.toggle_sounds
+                        && let Err(error) = self.cues.toggle(
+                            settings.sound_style,
+                            self.worker.enabled,
+                            settings.sound_volume,
+                        )
+                    {
+                        self.error = Some(error.into());
+                    }
                 }
             }
         }
@@ -979,8 +1028,12 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         .with_theme(Some(Theme::Dark))
         .build();
     let proxy = events.create_proxy();
-    let first_launch = !config::state_dir()?.join("settings.json").try_exists()?;
+    let dir = config::state_dir()?;
+    let first_launch = !dir.join("settings.json").try_exists()?;
     let worker = worker::start()?;
+    let whats_new = crate::upgrade::prepare(&dir).map_err(|e| {
+        format!("Could not prepare the settings backup in {}. Check free space and folder permissions.\n\n{e}", dir.display())
+    })?;
     let mut cues = cue::Library::default();
     cues.sync(&worker.settings);
     let tray = Tray::new(&worker)?;
@@ -1014,6 +1067,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         window,
         ready: false,
         first_launch,
+        whats_new,
         pending_profile: None,
         full_size: None,
         fit_pending: false,
@@ -1123,7 +1177,7 @@ mod tests {
         let next = now + Duration::from_secs(1);
         status.changed(false, true, StatusSource::Hotkey, &settings, next);
         let last = status
-            .current(true, &settings, now + Status::DURATION)
+            .current(true, &settings, now + Duration::from_secs(2))
             .unwrap();
         assert!(last.enabled);
         assert_eq!(last.label(), "Hotkey");
@@ -1139,6 +1193,27 @@ mod tests {
                 .current(true, &settings, next + Duration::from_secs(2))
                 .is_none()
         );
+    }
+
+    #[test]
+    fn hotkey_and_output_use_the_selected_confirmation_duration() {
+        let mut settings = Settings {
+            show_indicator: true,
+            ..Settings::default()
+        };
+        for (source, millis) in [(StatusSource::Hotkey, 500), (StatusSource::Output, 10_000)] {
+            settings.indicator.confirmation_ms = millis;
+            let mut status = Status::default();
+            let now = Instant::now();
+            status.changed(false, true, source, &settings, now);
+            let end = now + Duration::from_millis(millis.into());
+            assert!(
+                status
+                    .current(true, &settings, end - Duration::from_millis(1))
+                    .is_some()
+            );
+            assert!(status.current(true, &settings, end).is_none());
+        }
     }
 
     #[test]
@@ -1193,6 +1268,8 @@ mod tests {
         assert!(!html.contains("src=\"desktop.js\"") && !html.contains("href=\"desktop.css\""));
         assert!(!html.contains("src=\"indicator.js\"") && !html.contains("href=\"indicator.css\""));
         assert!(html.contains("window.cduckIndicatorPreview"));
+        assert!(!html.contains("src=\"about.js\"") && !html.contains("href=\"about.css\""));
+        assert!(html.contains("window.cduckNotice =") && html.contains("window.cduckWhatsNew ="));
         assert!(html.contains("window.cduckProfileResult") && html.contains("window.cduckSetup"));
         assert!(html.len() < 2 * 1024 * 1024);
     }
