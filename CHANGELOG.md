@@ -1,9 +1,11 @@
 # cDuck changelog
 
-## 0.10.0 (unreleased)
+## 0.10.0
 
-This includes the changes from the v0.9.9 development build. The latest
-public release is [v0.9.8](https://github.com/joshricker/cDuck/releases/tag/v0.9.8).
+This release includes the changes from the v0.9.9 development build.
+Open **Updates** in cDuck v0.8.0 or later, or
+[download the Windows ZIP](https://github.com/joshricker/cDuck/releases/tag/v0.10.0).
+Your profiles and shortcuts carry over.
 
 ### Shortcut sounds
 

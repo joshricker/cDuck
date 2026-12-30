@@ -12,17 +12,17 @@
 Use Discord, your mic or a push-to-talk button as a trigger. When the
 conversation pauses, each app fades back to its own volume.
 
-[**Download v0.9.8 for Windows x64 (ZIP)**](https://github.com/joshricker/cDuck/releases/download/v0.9.8/cDuck-v0.9.8-windows-x64.zip) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Build from source](DEVELOPMENT.md)
+[**Download v0.10.0 for Windows x64 (ZIP)**](https://github.com/joshricker/cDuck/releases/download/v0.10.0/cDuck-v0.10.0-windows-x64.zip) · [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Build from source](DEVELOPMENT.md)
 
 Extract the ZIP and run **cDuck.exe**. No installer is needed. Already
-using v0.9.5? Open **Updates** in cDuck to upgrade and keep your profiles.
+using v0.8.0 or later? Open **Updates** in cDuck to upgrade and keep your profiles.
 
 ![Gaming profile with Discord above its threshold, the mic below it and four apps ducked by 80%](docs/images/cduck.png)
 
 *In this example Discord stays at full volume. An 80% reduction takes
 Apex Rally from 100% to 20% and Pulse Music from 60% to 12%.*
 
-## In development for v0.10.0
+## New in v0.10.0
 
 - [Customize the indicator](docs/GUIDE.md#customize-the-indicator). Keep just
   the duck or percentage, change the size and opacity, and put it where
@@ -35,28 +35,22 @@ Apex Rally from 100% to 20% and Pulse Music from 60% to 12%.*
   license notices, even offline. Upgrading also saves a
   [local backup of your settings](docs/GUIDE.md#restore-settings-after-an-upgrade).
 
-The public download is still **v0.9.8**.
-
-## New in v0.9.8
-
 <p align="center">
   <img src="docs/images/indicator.png" width="256" alt="On-screen ducking indicator showing Discord and an 80% reduction">
 </p>
 
-- **See what triggered ducking.** Hover over the tray icon for the active
-  profile, trigger and reduction. For a glance during play, turn on
-  **Settings → Show on-screen ducking indicator**. It lets clicks through
-  and disappears when the volume returns. It's off by default.
-- **Keep cDuck in the tray.** Start minimized to leave the window unloaded
-  until you need it. After 10 seconds in the tray, cDuck can unload the
-  window while the audio controller keeps working. An open dialog or
-  pending Undo keeps the window in memory.
-- **Recover after an interruption.** cDuck saves each app's original level
-  before lowering it and checks returning apps after a restart. It also
-  reconnects to audio devices when Windows wakes up.
-- **Make the window yours.** Try five accent colors in either theme.
-  App icons are sharper, cDuck can find Discord's local icon between calls,
-  and the full window now fits at 640×480.
+To try the indicator, open **Settings → On-screen indicator → Customize**.
+Choose **Preview on screen** to see how it looks without changing your audio.
+Turn on **Enabled** and click **Save** to use it during calls.
+
+<details>
+<summary>See the indicator controls and custom sounds</summary>
+
+![Previewing an output switch and adjusting the indicator position, opacity and duration](docs/images/indicator-settings.png)
+
+![Separate On and Off sounds with a shared volume slider](docs/images/custom-sounds.png)
+
+</details>
 
 <details>
 <summary>See the Violet accent in Settings and the compact window in Blue</summary>

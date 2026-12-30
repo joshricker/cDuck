@@ -18,9 +18,8 @@ either side of the conversation can lower the game.
 
 cDuck runs as a standalone Windows x64 executable. It uses the
 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
-This guide covers the **v0.10.0 development build**. Screenshots use
-sample apps and devices. The public v0.9.8 ZIP includes its own guide
-in `docs/GUIDE.md`.
+This guide covers **cDuck v0.10.0**. Screenshots use sample apps and
+devices. If you're upgrading, see [Updating from an earlier version](#updating-from-an-earlier-version).
 
 1. Download the ZIP ending in **-windows-x64.zip** from the
    [latest release](https://github.com/joshricker/cDuck/releases/latest).
